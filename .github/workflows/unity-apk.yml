@@ -1,4 +1,4 @@
-name: Starlight - testar conexao Unity
+name: Starlight - recuperar APK Unity
 on:
   push:
     branches: [apk-delivery]
@@ -9,63 +9,112 @@ permissions:
 jobs:
   unity:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
-      - name: Consultar Unity Build Automation
+      - name: Recuperar APK da ultima build concluida
         env:
           UNITY_API_KEY: ${{ secrets.UNITY_API_KEY }}
         shell: bash
         run: |
           python3 - <<'PY'
-          import os, sys, json, urllib.request, urllib.error
-          from urllib.parse import quote
+          import os, sys, json, urllib.request, urllib.error, urllib.parse, zipfile, shutil, hashlib, pathlib
           key = os.environ.get('UNITY_API_KEY', '').strip()
           if not key:
-              sys.exit('O segredo UNITY_API_KEY nao esta configurado.')
+              sys.exit('Segredo UNITY_API_KEY ausente')
+          host = 'https://build-api.cloud.unity3d.com'
+          prefix = '/api/v1/orgs/d2c44cba-ec0c-4a68-0000-044051de01c2/projects/9f3d5900-bb0c-4c0b-a39b-14f66ca14aad/buildtargets/starlight-android/builds'
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, req, fp, code, msg, headers, newurl):
                   return None
           opener = urllib.request.build_opener(NoRedirect())
-          base = 'https://build-api.cloud.unity3d.com/api/v1'
-          def get(path):
-              req = urllib.request.Request(base + path, headers={'Authorization': 'Basic ' + key, 'Accept': 'application/json'})
+          def api(path):
+              url = urllib.parse.urljoin(host, path)
+              if urllib.parse.urlparse(url).netloc != urllib.parse.urlparse(host).netloc:
+                  raise ValueError('Unexpected API host')
+              req = urllib.request.Request(url, headers={'Authorization':'Basic '+key, 'Accept':'application/json'})
               try:
-                  with opener.open(req, timeout=30) as response:
-                      return json.load(response)
+                  with opener.open(req, timeout=45) as r:
+                      return json.load(r)
               except urllib.error.HTTPError as e:
-                  sys.exit(f'Unity API respondeu HTTP {e.code}.')
-          projects = get('/projects?per_page=100')
-          print('Chave Unity validada com sucesso.')
-          if isinstance(projects, dict):
-              projects = projects.get('projects', projects.get('data', []))
-          found = []
-          for p in projects:
-              if not isinstance(p, dict):
-                  continue
-              if 'starlight' in str(p.get('name', p.get('projectName', ''))).lower():
-                  info = {k:p[k] for k in ('name','projectName','orgid','orgId','projectid','projectId','upid','guid','id') if k in p and isinstance(p[k], (str, int))}
-                  print('Projeto Starlight:', json.dumps(info))
-                  found.append(p)
-          if not found:
-              sys.exit('Chave aceita, mas projeto Starlight nao identificado pelo nome.')
-          for p in found:
-              org = p.get('orgid') or p.get('orgId')
-              project = p.get('projectid') or p.get('projectId') or p.get('guid')
-              if not org or not project:
-                  continue
-              prefix = '/orgs/' + quote(str(org), safe='') + '/projects/' + quote(str(project), safe='') + '/buildtargets'
-              targets = get(prefix)
-              if isinstance(targets, dict):
-                  targets = targets.get('buildtargets', targets.get('data', []))
-              for t in targets:
-                  if str(t.get('platform', '')).lower() == 'android':
-                      tid = t.get('buildtargetid')
-                      if not tid:
-                          continue
-                      print('Alvo Android:', json.dumps({'id':tid,'name':t.get('name')}))
-                      builds = get(prefix + '/' + quote(str(tid), safe='') + '/builds?per_page=5')
-                      if isinstance(builds, dict):
-                          builds = builds.get('builds', builds.get('data', []))
-                      for b in builds:
-                          print('Build:', json.dumps({k:b[k] for k in ('build','buildStatus','buildTargetName','buildtargetid') if k in b}))
+                  if e.code == 303:
+                      return json.load(e)
+                  raise
+          builds = api(prefix+'?per_page=20')
+          if isinstance(builds, dict):
+              builds=builds.get('builds', builds.get('data', []))
+          if not isinstance(builds, list):
+              sys.exit('Resposta inesperada')
+          good = [b for b in builds if b.get('buildStatus') == 'success']
+          if not good:
+              sys.exit('Nenhuma build Android concluida com sucesso')
+          b=max(good, key=lambda x:int(x['build']))
+          n=int(b['build'])
+          print(f'Build Android selecionada: {n}')
+          detail=api(prefix+'/'+str(n)+'?include=links.artifacts')
+          candidates=[]
+          def walk(obj, labels=()):
+              if isinstance(obj, list):
+                  for v in obj: walk(v, labels)
+              elif isinstance(obj, dict):
+                  names=labels+tuple(str(obj.get(k,'')) for k in ('filename','fileName','name','key','type') if isinstance(obj.get(k),str))
+                  for k,v in obj.items():
+                      if isinstance(v,str) and k.lower() in ('href','url','downloadurl','download_url'):
+                          p=urllib.parse.urlparse(v)
+                          label=' '.join(names+(urllib.parse.unquote(p.path),)).lower()
+                          priority=0 if '.apk' in label else 1 if '.zip' in label else 2
+                          if priority<2 and (p.scheme=='https' or v.startswith('/api/v1/')):
+                              candidates.append((priority,v))
+                      elif isinstance(v,(dict,list)):
+                          walk(v,names+(k,))
+          walk(detail.get('links',{}))
+          walk(detail.get('artifacts',[]))
+          if not candidates:
+              candidates.append((1, prefix+'/'+str(n)+'/download/files.zip'))
+          os.makedirs('delivery',exist_ok=True)
+          seen=set()
+          for priority,url in sorted(candidates,key=lambda x:x[0]):
+              if url in seen: continue
+              seen.add(url)
+              try:
+                  resolved=urllib.parse.urljoin(host,url)
+                  if urllib.parse.urlparse(resolved).netloc==urllib.parse.urlparse(host).netloc:
+                      resolved=api(resolved)
+                  if isinstance(resolved,dict):
+                      resolved=resolved.get('url') or resolved.get('href')
+                  if not isinstance(resolved,str) or urllib.parse.urlparse(resolved).scheme!='https':
+                      continue
+                  # Do not send the Unity API key to the artifact storage host.
+                  with urllib.request.urlopen(resolved, timeout=120) as r, open('artifact.tmp','wb') as f:
+                      shutil.copyfileobj(r,f)
+                  with zipfile.ZipFile('artifact.tmp') as z:
+                      names=z.namelist()
+                      if 'AndroidManifest.xml' in names and any(x.endswith('.dex') for x in names):
+                          shutil.copyfile('artifact.tmp',f'delivery/Starlight-build-{n}.apk')
+                      else:
+                          apks=[x for x in z.infolist() if not x.is_dir() and x.filename.lower().endswith('.apk')]
+                          if not apks: continue
+                          for i,apk in enumerate(apks):
+                              suffix='' if len(apks)==1 else '-'+str(i+1)
+                              with z.open(apk) as src, open(f'delivery/Starlight-build-{n}{suffix}.apk','wb') as dst:
+                                  shutil.copyfileobj(src,dst)
+                  break
+              except Exception as e:
+                  print('Tentativa de download falhou: '+type(e).__name__)
+          apks=list(pathlib.Path('delivery').glob('*.apk'))
+          if not apks:
+              sys.exit('Nao foi encontrado APK na build selecionada. Verifique se o alvo gera APK em vez de AAB.')
+          for apk in apks:
+              with zipfile.ZipFile(apk) as z:
+                  if 'AndroidManifest.xml' not in z.namelist():
+                      sys.exit('Arquivo recuperado nao e um APK valido')
+              with apk.open('rb') as f:
+                  sha=hashlib.file_digest(f,'sha256').hexdigest()
+              print(f'APK validado: {apk.name} | {apk.stat().st_size} bytes | SHA256 {sha}')
           PY
+      - name: Disponibilizar APK como artefato privado
+        uses: actions/upload-artifact@v4
+        with:
+          name: Starlight-APK
+          path: delivery/*.apk
+          if-no-files-found: error
+          retention-days: 7
