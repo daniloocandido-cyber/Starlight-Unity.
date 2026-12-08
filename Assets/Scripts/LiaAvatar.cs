@@ -29,7 +29,6 @@ namespace StarlightUnity
         public string Status { get; private set; } = "Preparando modelo 3D...";
         public bool Ready { get { return loaded; } }
 
-        private void Start() { SelectLook(0); }
         public void SelectLook(int index)
         {
             selected=Mathf.Abs(index)%Models.Length;
