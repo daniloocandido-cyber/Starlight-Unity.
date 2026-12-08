@@ -4,32 +4,42 @@ var item_root: Node3D
 var index=0
 var yaw=0.0
 var auto_spin=true
+var entrance: Tween
+var time_elapsed=0.0
 
 func _ready():
     var env=Environment.new()
     env.background_mode=Environment.BG_COLOR
-    env.background_color=Color("#583147")
+    env.background_color=Color("#392638")
+    var studio_sky=Sky.new()
+    var panorama=PanoramaSkyMaterial.new()
+    panorama.panorama=load("res://art/studio_env.jpg")
+    studio_sky.sky_material=panorama
+    env.sky=studio_sky
     env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-    env.ambient_light_color=Color("#fff0df")
-    env.ambient_light_energy=0.66
+    env.ambient_light_color=Color("#f0dbe0")
+    env.ambient_light_energy=0.40
     var world=WorldEnvironment.new()
     world.environment=env
     add_child(world)
     var camera=Camera3D.new()
-    camera.position=Vector3(0,1.75,4.7)
-    camera.fov=35
+    camera.position=Vector3(0,1.92,4.85)
+    camera.fov=34
     add_child(camera)
     camera.look_at(Vector3(0,0.83,0))
     camera.current=true
-    light(Vector3(-3,5,4),Color("#fff0d5"),1.85,true)
-    light(Vector3(4,3,-3),Color("#ffd3b2"),1.48,false)
-    light(Vector3(2,3,5),Color("#e0e8ff"),0.60,false)
+    light(Vector3(-3,5,4),Color("#fff0d5"),0.92,true)
+    light(Vector3(4,3,-3),Color("#ffd3b2"),0.74,false)
+    light(Vector3(2,3,5),Color("#e0e8ff"),0.28,false)
     var floor_mesh=PlaneMesh.new()
     floor_mesh.size=Vector2(24,24)
-    mesh_at(self,floor_mesh,Vector3(0,-0.025,0),mat(Color("#d6b4a5"),0.12,0.45))
+    var floor_mat=mat(Color("#ac9b99"),0.10,0.53)
+    floor_mat.albedo_texture=load("res://art/marble.png")
+    floor_mat.uv1_scale=Vector3(7,7,1)
+    mesh_at(self,floor_mesh,Vector3(0,-0.025,0),floor_mat)
     var brass=mat(Color("#d7ab68"),0.78,0.22)
-    var velvet=mat(Color("#5b2b46"),0.05,0.78)
-    var inset=mat(Color("#75445c"),0.08,0.58)
+    var velvet=mat(Color("#2d1c31"),0.05,0.82)
+    var inset=mat(Color("#473047"),0.08,0.70)
     # Architectural studio wall and metal inlays behind the turntable.
     box(self,Vector3(0,2.0,-2.45),Vector3(9.0,4.0,0.18),velvet)
     for x in [-2.55,0.0,2.55]:
@@ -37,13 +47,29 @@ func _ready():
         for side in [-1.0,1.0]:
             box(self,Vector3(x+side*1.10,1.78,-2.23),Vector3(0.035,3.05,0.035),brass)
         box(self,Vector3(x,3.28,-2.23),Vector3(2.24,0.035,0.035),brass)
+        for j in range(9):
+            var rib_x=x-0.98+float(j)*0.245
+            var rib=box(self,Vector3(rib_x,1.78,-2.20),Vector3(0.065,2.96,0.08),velvet)
+            rib.rotation_degrees.y=12
+    for side in [-1.0,1.0]:
+        var column_x=side*1.65
+        cylinder(self,Vector3(column_x,1.44,-1.35),0.12,0.16,2.88,velvet)
+        cylinder(self,Vector3(column_x,0.11,-1.35),0.24,0.24,0.22,brass)
+        cylinder(self,Vector3(column_x,2.81,-1.35),0.20,0.20,0.13,brass)
     cylinder(self,Vector3(0,0.09,0),1.20,1.20,0.18,mat(Color("#833b58"),0.12,0.31))
     cylinder(self,Vector3(0,0.045,0),1.22,1.22,0.022,brass)
     cylinder(self,Vector3(0,0.196,0),1.20,1.20,0.035,mat(Color("#e4bc70"),0.72,0.19))
-    cylinder(self,Vector3(0,0.24,0),1.13,1.13,0.07,mat(Color("#fff0df"),0.08,0.37))
+    var stone=mat(Color("#ece1d2"),0.08,0.39)
+    stone.albedo_texture=load("res://art/marble.png")
+    cylinder(self,Vector3(0,0.24,0),1.13,1.13,0.07,stone)
+    for j in range(48):
+        var a=TAU*j/48.0
+        var n=box(self,Vector3(cos(a)*1.205,0.12,sin(a)*1.205),Vector3(0.028,0.105,0.028),brass)
+        n.rotation.y=-a
     item_root=Node3D.new()
     add_child(item_root)
     item_root.position.y=0.28
+    yaw=0.33
     set_item(index)
 
 func mat(c: Color,metal: float,rough: float) -> StandardMaterial3D:
@@ -132,10 +158,14 @@ func set_item(value: int):
         item_root.remove_child(n)
         n.queue_free()
     var gold=mat(Color("#dcb46a"),0.8,0.20)
-    var rose=mat(Color("#d976a0"),0.32,0.24)
+    var rose=mat(Color("#ab3d69"),0.45,0.18)
     var cream=mat(Color("#f7e5cc"),0.1,0.52)
     if index==0:
         rounded_body(item_root,Vector3(0,0.56,0),Vector3(1.05,1.10,0.64),0.42,rose)
+        rounded_body(item_root,Vector3(0,0.11,0),Vector3(1.02,0.19,0.62),0.48,mat(Color("#c27f91"),0.26,0.22))
+        for side in [-1.0,1.0]:
+            for j in range(4):
+                box(item_root,Vector3(side*(0.34+0.041*j),0.59,0.32-0.018*j),Vector3(0.018,0.74-0.09*j,0.015),gold)
         cylinder(item_root,Vector3(0,1.13,0),0.18,0.19,0.20,gold)
         cylinder(item_root,Vector3(0,1.37,0),0.25,0.25,0.29,gold)
         for j in range(13):
@@ -179,10 +209,24 @@ func set_item(value: int):
             oval(item_root,Vector3(j*0.11,0.19,0.28),Vector3(0.035,0.035,0.026),gold)
         for x in [-0.48,0.48]:
             oval(item_root,Vector3(x,0.95,0),Vector3(0.13,0.10,0.12),gold)
+        # Fine sewn seams and metal feet break up the simple silhouette.
+        for j in range(12):
+            var x=-0.59+j*0.107
+            box(item_root,Vector3(x,0.24,0.315),Vector3(0.05,0.016,0.015),cream)
+        for x in [-0.48,0.48]:
+            for z in [-0.20,0.20]:
+                cylinder(item_root,Vector3(x,0.01,z),0.065,0.075,0.07,gold)
+    if entrance and entrance.is_valid():entrance.kill()
+    item_root.scale=Vector3.ONE*0.83
+    item_root.position.y=0.22
+    entrance=item_root.create_tween().set_parallel(true)
+    entrance.tween_property(item_root,"scale",Vector3.ONE,0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+    entrance.tween_property(item_root,"position:y",0.28,0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func spin(delta: float):
     yaw+=delta
 
 func _process(delta: float):
-    if auto_spin:yaw+=delta*0.28
+    time_elapsed+=delta
+    if auto_spin:yaw+=delta*0.23
     if is_instance_valid(item_root):item_root.rotation.y=yaw

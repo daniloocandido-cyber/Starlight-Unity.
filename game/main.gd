@@ -47,6 +47,11 @@ var qa=false
 var ambient_nodes=[]
 var elapsed=0.0
 var heavy_font: FontVariation
+var editorial: Font
+var hero_layer: TextureRect
+var idle_generator: TextureRect
+var idle_sparkle: TextureRect
+var drag_target=-1
 
 func _ready():
     qa="--qa-smoke" in OS.get_cmdline_user_args() or "--qa-capture" in OS.get_cmdline_user_args()
@@ -60,6 +65,7 @@ func _ready():
     heavy_font=FontVariation.new()
     heavy_font.base_font=ThemeDB.fallback_font
     heavy_font.variation_embolden=0.65
+    editorial=load("res://art/editorial.ttf")
     audio=AudioStreamPlayer.new()
     audio.volume_db=-13
     add_child(audio)
@@ -130,8 +136,8 @@ func button_surface(bg: Color, edge: Color, raised: bool) -> StyleBoxFlat:
     return s
 
 func skin_button(b: Button, primary: bool):
-    var bg=Color("#f4cc82") if primary else Color("#66304f")
-    var edge=Color("#fff0bd") if primary else Color("#bb7896")
+    var bg=Color("#e7bb74") if primary else Color("#41263e")
+    var edge=Color("#f7dbac") if primary else Color("#93687e")
     b.add_theme_stylebox_override("normal",button_surface(bg,edge,true))
     b.add_theme_stylebox_override("hover",button_surface(bg.lightened(0.09),edge.lightened(0.1),true))
     b.add_theme_stylebox_override("pressed",button_surface(bg.darkened(0.12),edge,false))
@@ -202,8 +208,7 @@ func button(parent: Node,r: Rect2,txt: String,icon: String,act: Callable,primary
     place(b,parent,r)
     b.pivot_offset=r.size/2
     # Soft inset sheen and a fine highlight, beneath the icon and text.
-    panel(b,Rect2(5,4,r.size.x-10,maxf(8,r.size.y*0.39)),Color(1,1,1,0.085),Color.TRANSPARENT,13)
-    panel(b,Rect2(15,5,r.size.x-30,2),Color(1,1,1,0.28),Color.TRANSPARENT,1)
+    panel(b,Rect2(12,5,r.size.x-24,2),Color(1,1,1,0.13),Color.TRANSPARENT,1)
     if compact:
         var icon_size=minf(r.size.x*0.60,r.size.y*0.67)
         pic(b,icon,Rect2((r.size.x-icon_size)/2,2,icon_size,icon_size))
@@ -249,6 +254,10 @@ func draw_page(animated: bool):
     drag_icon=null
     toast_layer=null
     showroom=null
+    hero_layer=null
+    idle_generator=null
+    idle_sparkle=null
+    drag_target=-1
     match page:
         "home":home()
         "merge":merge_page()
@@ -264,20 +273,28 @@ func draw_page(animated: bool):
         t.tween_property(scene,"position:y",0.0,0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func background(hero=false):
-    pic(scene,"backdrop",Rect2(0,0,720,h),true).modulate=Color("#caa9b1")
+    panel(scene,Rect2(0,0,720,h),Color("#251827"),Color.TRANSPARENT,0)
     if hero:
-        pic(scene,"hero_portrait.jpg",Rect2(0,0,720,h-86),true)
-        fade(scene,Rect2(0,0,720,260),Color(0.18,0.07,0.12,0.86),Color(0.18,0.07,0.12,0))
-        fade(scene,Rect2(0,h-440,720,360),Color(0.18,0.07,0.12,0),Color(0.18,0.07,0.12,0.97))
+        # Reserve the header area. The portrait is no longer hidden behind the HUD.
+        var frame=Control.new()
+        frame.clip_contents=true
+        frame.mouse_filter=Control.MOUSE_FILTER_IGNORE
+        place(frame,scene,Rect2(0,150,720,maxf(400,h-260)))
+        hero_layer=pic(frame,"hero_feature.jpg",Rect2(0,0,720,frame.size.y),true)
+        hero_layer.pivot_offset=Vector2(360,frame.size.y*0.16)
+        fade(scene,Rect2(0,150,720,65),Color(0.15,0.09,0.16,0.50),Color(0.15,0.09,0.16,0))
+        fade(scene,Rect2(0,h-440,720,330),Color(0.15,0.09,0.16,0),Color(0.15,0.09,0.16,0.99))
     else:
-        fade(scene,Rect2(0,0,720,h),Color(0.25,0.10,0.20,0.60),Color(0.18,0.07,0.12,0.88))
+        pic(scene,"backdrop",Rect2(0,0,720,h),true).modulate=Color("#a18c9a")
+        fade(scene,Rect2(0,0,720,h),Color(0.15,0.09,0.16,0.86),Color(0.15,0.09,0.16,0.98))
 
 func header():
     var top=panel(scene,Rect2(14,12,692,138),Color("#32182d"),Color("#d1a96b"),24,true)
     panel(top,Rect2(7,6,678,124),Color.TRANSPARENT,Color("#75485e"),19)
     panel(top,Rect2(13,8,80,80),GOLD,Color("#ffebbc"),40,true)
     pic(top,"hero_head",Rect2(17,12,72,72))
-    label(top,"STARLIGHT",Rect2(106,3,386,44),35,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
+    var brand=label(top,"STARLIGHT",Rect2(106,3,386,44),37,GOLD,HORIZONTAL_ALIGNMENT_LEFT)
+    brand.add_theme_font_override("font",editorial)
     label(top,"A T E L I Ê   A U R O R A",Rect2(108,46,382,26),16,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
     var level=1+floori(core.deliveries()/3.0)
     label(top,"NÍVEL "+str(level),Rect2(505,9,165,28),19,CREAM,HORIZONTAL_ALIGNMENT_RIGHT,true)
@@ -307,7 +324,7 @@ func refresh_header():
 
 func navigation():
     var y=h-109
-    var dock=panel(scene,Rect2(10,y,700,100),Color("#2c1527"),Color("#b58a66"),25,true)
+    var dock=panel(scene,Rect2(10,y,700,100),Color("#241a2a"),Color("#8d6b79"),25,true)
     panel(dock,Rect2(8,5,684,89),Color.TRANSPARENT,Color("#70435b"),19)
     var tabs=["home","merge","looks","story"]
     var arts=["home","orders","dress","book"]
@@ -327,6 +344,7 @@ func home():
         ambient_nodes.append(p)
     panel(scene,Rect2(30,h-357,70,3),GOLD,Color.TRANSPARENT,1)
     var title=label(scene,"Lia Moraes",Rect2(28,h-346,660,68),50,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
+    title.add_theme_font_override("font",editorial)
     title.add_theme_color_override("font_shadow_color",Color("#321427"))
     title.add_theme_constant_override("shadow_offset_y",3)
     label(scene,"A primeira coleção começa aqui.",Rect2(30,h-281,660,35),22,GOLD)
@@ -357,11 +375,14 @@ func merge_page():
     panel(scene,Rect2(17,board_y-8,686,bh+16),Color("#573349"),Color("#d4a56c"),21,true)
     for i in range(56):
         var r=Rect2(28+(i%7)*(cw+gap),board_y+floori(i/7.0)*(ch+gap),cw,ch)
-        var tile=panel(scene,r,CREAM,Color("#d9bba6"),12)
+        var tile=panel(scene,r,CREAM,Color("#d9bba6"),11)
         tile.pivot_offset=r.size/2
         cell_nodes.append(tile)
-        cell_icons.append(pic(tile,"spool",Rect2(4,2,cw-8,ch-4)))
-        cell_levels.append(label(tile,"",Rect2(cw-27,ch-25,24,22),16,INK,HORIZONTAL_ALIGNMENT_CENTER,true))
+        var icon=pic(tile,"spool",Rect2(1,0,cw-2,ch-2))
+        icon.pivot_offset=icon.size/2
+        cell_icons.append(icon)
+        var badge=panel(tile,Rect2(cw-26,ch-25,24,23),Color("#57364c"),Color("#e4bf8a"),10)
+        cell_levels.append(label(badge,"",Rect2(0,0,24,23),14,CREAM,HORIZONTAL_ALIGNMENT_CENTER,true))
     var info_y=board_y+bh+15
     var info_h=maxf(34,minf(65,h-203-info_y))
     var info=panel(scene,Rect2(20,info_y,680,info_h),Color("#f8e6d6"),GOLD,14)
@@ -380,11 +401,13 @@ func update_board():
     for i in range(56):
         var v=a[i]
         var tile=cell_nodes[i]
-        var bg=Color("#fff0bf") if chosen==i else (Color("#bda79a") if v==-1 else (Color("#e7d7d1") if v==0 else CREAM))
-        var edge=Color("#e7a940") if chosen==i else (Color("#ae8b78") if v==-1 else Color("#d5b69c"))
+        var matching=chosen>=0 and chosen!=i and v>0 and v==a[chosen] and v<7
+        var highlighted=chosen==i or drag_target==i
+        var bg=Color("#ffedbe") if highlighted else (Color("#b3a196") if v==-1 else (Color("#d1c2c2") if v==0 else (Color("#fff0d2") if matching else CREAM)))
+        var edge=Color("#d8a54e") if highlighted or matching else (Color("#967b71") if v==-1 else Color("#c4a9a1"))
         var s=style(bg,edge,11)
         s.border_width_bottom=4 if v!=0 else 2
-        if chosen==i:
+        if highlighted or matching:
             s.set_border_width_all(3)
             s.shadow_size=5
             s.shadow_color=Color(0.95,0.71,0.30,0.62)
@@ -393,6 +416,8 @@ func update_board():
         if v!=0:
             cell_icons[i].texture=tex("locked" if v==-1 else ("generator" if v==-2 else ICONS[v]))
         cell_levels[i].text=str(v) if v>0 else ""
+        cell_levels[i].get_parent().visible=v>0
+        if v==-2:idle_generator=cell_icons[i]
     item_hint.text=ITEM_NAMES[a[chosen]]+" • nível "+str(a[chosen]) if chosen>=0 and a[chosen]>0 else "Arraste duas peças iguais para combinar."
     if is_instance_valid(deliver_btn) and deliver_btn.get_meta("primary",false)!=core.can_deliver():
         skin_button(deliver_btn,core.can_deliver())
@@ -531,7 +556,8 @@ func tap_cell(i: int):
 
 func looks():
     background()
-    label(scene,"COLEÇÃO AURORA",Rect2(24,163,672,45),34,GOLD,HORIZONTAL_ALIGNMENT_CENTER,true)
+    var collection_title=label(scene,"Coleção Aurora",Rect2(24,163,672,45),37,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+    collection_title.add_theme_font_override("font",editorial)
     label(scene,"Acessórios de luxo • visualização 3D",Rect2(24,207,672,35),20,CREAM,HORIZONTAL_ALIGNMENT_CENTER)
     var view_h=minf(625,maxf(280,h-620))
     showroom_rect=Rect2(24,254,672,view_h)
@@ -619,6 +645,7 @@ func _input(event):
                 var dest=cell_at(p)
                 if dragging:
                     dragging=false
+                    drag_target=-1
                     if is_instance_valid(drag_icon):drag_icon.queue_free()
                     drag_icon=null
                     if not move_item(source,dest):update_board()
@@ -633,13 +660,27 @@ func _input(event):
                 dragging=true
                 chosen=source_cell
                 update_board()
-                drag_icon=pic(scene,ICONS[core.cells()[source_cell]],Rect2(p-Vector2(56,56),Vector2(112,112)))
+                drag_icon=pic(scene,ICONS[core.cells()[source_cell]],Rect2(p-Vector2(62,62),Vector2(124,124)))
                 drag_icon.z_index=9
-            if dragging and is_instance_valid(drag_icon):drag_icon.position=p-Vector2(56,56)
+                drag_icon.pivot_offset=drag_icon.size/2
+                drag_icon.scale=Vector2.ONE*0.78
+                var lift=drag_icon.create_tween()
+                lift.tween_property(drag_icon,"scale",Vector2.ONE,0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+            if dragging and is_instance_valid(drag_icon):
+                drag_icon.position=p-Vector2(62,62)
+                var hovered=cell_at(p)
+                if hovered!=drag_target:
+                    drag_target=hovered
+                    update_board()
 
 func _process(delta):
     if not ready_ok:return
     elapsed+=delta
+    if not qa:
+        if is_instance_valid(hero_layer):
+            hero_layer.scale=Vector2.ONE*(1.012+0.012*sin(elapsed*0.33))
+        if is_instance_valid(idle_generator):
+            idle_generator.scale=Vector2.ONE*(1.0+0.035*sin(elapsed*3.0))
     time_tick+=delta
     if time_tick>=1.0:
         time_tick=0
@@ -671,8 +712,20 @@ func run_qa():
         await get_tree().process_frame
         await get_tree().process_frame
         if capture:
+            await get_tree().create_timer(0.42).timeout
             await RenderingServer.frame_post_draw
             var image=get_viewport().get_texture().get_image()
             assert(image.save_png("user://"+p+".png")==OK)
-    print("STARLIGHT_QA_PASS: native core and four scenes")
+    # Exercise real UI effects, not just the native data model.
+    core.reset(now())
+    page="merge"
+    draw_page(false)
+    generate()
+    assert(move_item(0,1))
+    if capture:
+        await get_tree().create_timer(0.18).timeout
+        await RenderingServer.frame_post_draw
+        assert(get_viewport().get_texture().get_image().save_png("user://merge_effect.png")==OK)
+    await get_tree().create_timer(0.75).timeout
+    print("STARLIGHT_QA_PASS: native core, four scenes and merge animation")
     get_tree().quit(0)
