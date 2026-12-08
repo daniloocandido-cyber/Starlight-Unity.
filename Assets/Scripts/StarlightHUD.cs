@@ -12,6 +12,8 @@ namespace StarlightUnity
         private GameController game;
         private Font font;
         private RectTransform content;
+        private RectTransform actionPanel;
+        private RectTransform noticePanel;
         private Text titleText;
         private Text statsText;
         private Text noticeText;
@@ -103,6 +105,7 @@ namespace StarlightUnity
             Stretch((RectTransform)statsText.transform,Vector2.zero,Vector2.one,new Vector2(40,8),new Vector2(-20,-96));
 
             var box=Rect("Action Panel",root);
+            actionPanel=box;
             Stretch(box,new Vector2(.035f,.125f),new Vector2(.965f,.57f),Vector2.zero,Vector2.zero);
             Back(box,new Color(.065f,.035f,.11f,.90f));
             var viewport=Rect("Scroll Viewport",box);
@@ -126,6 +129,7 @@ namespace StarlightUnity
             scroll.content=content;
 
             var notice=Rect("Notice",root);
+            noticePanel=notice;
             Stretch(notice,new Vector2(.07f,.605f),new Vector2(.93f,.65f),Vector2.zero,Vector2.zero);
             Back(notice,new Color(.09f,.045f,.16f,.88f));
             noticeText=TextAt("",Rect("Notice Text",notice),24,White,TextAnchor.MiddleCenter);
@@ -205,6 +209,18 @@ namespace StarlightUnity
             var data=game.State;
             statsText.text="✦ " + data.stars + "   ● " + data.coins + "   ⚡ " + data.energy + "   ♥ " + data.fans;
             noticeText.text=game.Notice;
+            if(game.Current==Section.Wardrobe)
+            {
+                Stretch(actionPanel,new Vector2(.035f,.115f),new Vector2(.965f,.405f),Vector2.zero,Vector2.zero);
+                Stretch(noticePanel,new Vector2(.06f,.475f),new Vector2(.94f,.515f),Vector2.zero,Vector2.zero);
+                actionPanel.gameObject.GetComponent<Image>().color=new Color(.07f,.038f,.12f,.86f);
+            }
+            else
+            {
+                Stretch(actionPanel,new Vector2(.035f,.125f),new Vector2(.965f,.57f),Vector2.zero,Vector2.zero);
+                Stretch(noticePanel,new Vector2(.07f,.605f),new Vector2(.93f,.65f),Vector2.zero,Vector2.zero);
+                actionPanel.gameObject.GetComponent<Image>().color=new Color(.065f,.035f,.11f,.90f);
+            }
             foreach(var nav in navHighlights) nav.Value.color = nav.Key == game.Current ? Rose : new Color(.19f,.11f,.28f,.98f);
             switch(game.Current)
             {
@@ -269,19 +285,18 @@ namespace StarlightUnity
         }
         private void WardrobePage()
         {
-            titleText.text="STARLIGHT • ESTILO";
-            Label("PROVADOR DE LIA",37,Gold);
-            Portrait("lia",350);
-            Label("LOOK ATUAL: " + GameController.Outfits[game.State.costume],29);
-            for(int i=0;i<GameController.Outfits.Length;i++)
-            {
-                int id=i;
-                Action((i==game.State.costume?"✓  ":"◇  ")+GameController.Outfits[i],()=>game.SelectOutfit(id),i==game.State.costume?Rose:Purple,82);
-            }
-            Action("✂  Próximo penteado ("+(game.State.hairstyle+1)+"/4)",game.ChangeHair,Mint);
-            Action("✧  Próxima maquiagem ("+(game.State.makeup+1)+"/4)",game.ChangeMakeup,Mint);
-            Action("📸  Fotografar look",game.TakePhoto,Gold);
-            Label("Nesta etapa, cabelo e maquiagem são dados do perfil. A imagem 2D não se transforma em modelo 3D.",26,Muted,105);
+            titleText.text="STARLIGHT  /  ATELIÊ";
+            Label("ATELIÊ AURORA   ✦   PROVADOR 3D",29,Gold,74);
+            Label("LIA MORAES   ·   "+GameController.Outfits[game.State.costume],26,White,72);
+            Action("01   CASUAL URBANO",()=>game.SelectOutfit(0),
+                game.State.costume==0?Rose:new Color(.21f,.14f,.31f,.97f),74);
+            Action("02   NOITE DE GALA",()=>game.SelectOutfit(1),
+                game.State.costume==1?Rose:new Color(.21f,.14f,.31f,.97f),74);
+            Action("03   ESTILO REBELDE",()=>game.SelectOutfit(2),
+                game.State.costume==2?Rose:new Color(.21f,.14f,.31f,.97f),74);
+            Action("✦   MUDAR COR DO CABELO",game.ChangeHair,Mint,82);
+            Action("📷   FOTOGRAFAR LOOK",game.TakePhoto,Gold,82);
+            Label("Arraste o dedo sobre Lia para girar. Personagem 3D animada; novos penteados, maquiagem e acessórios ainda estão em desenvolvimento.",23,Muted,115);
         }
         private void RunwayPage()
         {
