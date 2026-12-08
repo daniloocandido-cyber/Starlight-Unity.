@@ -19,7 +19,7 @@ jobs:
           import os, json, urllib.request, urllib.error, urllib.parse, re, gzip, zipfile, io, zlib
           key=os.environ['UNITY_API_KEY']
           host='https://build-api.cloud.unity3d.com'
-          path='/api/v1/orgs/d2c44cba-ec0c-4a68-0000-044051de01c2/projects/9f3d5900-bb0c-4c0b-a39b-14f66ca14aad/buildtargets/starlight-android/builds/4'
+          path='/api/v1/orgs/d2c44cba-ec0c-4a68-0000-044051de01c2/projects/9f3d5900-bb0c-4c0b-a39b-14f66ca14aad/buildtargets/starlight-android/builds/6'
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, req, fp, code, msg, headers, newurl): return None
           opener=urllib.request.build_opener(NoRedirect())
@@ -63,7 +63,7 @@ jobs:
               if suffix=='/failures' and not selected: selected=lines[:60]
               if suffix=='/log':
                   print('Total log lines:',len(lines))
-                  selected=selected[-120:]+lines[-100:]
+                  selected=selected.filter(lambda line:'[AssemblyUpdater]' not in line)[-150:]+lines[-100:]
               for line in selected:
                   # Keep secrets, signed URLs and credentials out of Actions logs.
                   line=line.replace(key,'[redacted]')
