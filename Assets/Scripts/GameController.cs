@@ -58,6 +58,8 @@ namespace StarlightUnity
         {
             World.SetRoom(State.location);
             Navigate(Section.Wardrobe);
+            Atelier.SelectLook(State.costume);
+            Atelier.SetHairColor(State.hairstyle);
         }
         private void Update()
         {
@@ -98,7 +100,8 @@ namespace StarlightUnity
         public void ChangeHair()
         {
             State.hairstyle = (State.hairstyle + 1) % 4;
-            Changed("Penteado atualizado no perfil.");
+            Atelier.SetHairColor(State.hairstyle);
+            Changed("Cor de cabelo: opção " + (State.hairstyle+1) + " de 4.");
         }
         public void ChangeMakeup()
         {
