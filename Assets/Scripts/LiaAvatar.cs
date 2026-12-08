@@ -69,7 +69,7 @@ namespace StarlightUnity
                 next.transform.localPosition=Vector3.zero;
                 next.transform.localRotation=Quaternion.Euler(0,angle,0);
                 // The character pack uses a human-scale, skinned character.
-                next.transform.localScale=Vector3.one*1.15f;
+                next.transform.localScale=Vector3.one;
                 var instantiator=new GameObjectInstantiator(importer,next.transform);
                 if(!await importer.InstantiateMainSceneAsync(instantiator))
                 {
@@ -82,6 +82,18 @@ namespace StarlightUnity
                     Destroy(next);importer.Dispose();return;
                 }
 
+                // Normalize the actual imported model bounds instead of assuming source units.
+                var renderers=next.GetComponentsInChildren<Renderer>(true);
+                if(renderers.Length>0) {
+                    Bounds bounds=renderers[0].bounds;
+                    foreach(var r in renderers) { bounds.Encapsulate(r.bounds); r.receiveShadows=true; }
+                    if(bounds.size.y>.05f) {
+                        next.transform.localScale *= 1.86f/bounds.size.y;
+                        Bounds fitted=renderers[0].bounds;
+                        foreach(var r in renderers) fitted.Encapsulate(r.bounds);
+                        next.transform.position += new Vector3(transform.position.x-fitted.center.x,transform.position.y-fitted.min.y,transform.position.z-fitted.center.z);
+                    }
+                }
                 var old=model;
                 var oldImporter=imported;
                 model=next;imported=importer;
@@ -155,7 +167,8 @@ namespace StarlightUnity
                 else rotating=false;
             }
             else if(Input.touchCount==0)rotating=false;
-            if(!rotating)angle+=Time.deltaTime*4.5f;
+            // Leave the model facing the player unless the player intentionally rotates it.
+            if(!rotating) angle=Mathf.LerpAngle(angle,180f,Time.deltaTime*.5f);
             model.transform.localRotation=Quaternion.Euler(0,angle,0);
             animationClock+=Time.deltaTime;
         }

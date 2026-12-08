@@ -2,6 +2,9 @@ using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
+using System.Collections.Generic;
+using UnityEngine.Rendering;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -20,13 +23,14 @@ public static class StarlightSetup
         }
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
         EditorSceneManager.OpenScene(ScenePath);
-        PlayerSettings.productName = "Starlight Unity Prototype";
+        StarlightShaderRetention.IncludeRuntimeShaders();
+        PlayerSettings.productName = "Starlight";
         PlayerSettings.companyName = "Starlight Studio";
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "br.com.starlight.unityprototype");
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
-        PlayerSettings.Android.bundleVersionCode = 1;
-        PlayerSettings.bundleVersion = "0.1.0";
+        PlayerSettings.Android.bundleVersionCode = 4;
+        PlayerSettings.bundleVersion = "0.4.0";
         EditorUserBuildSettings.buildAppBundle = false;
         Debug.Log("STARLIGHT UNITY: native scene ready. Press Play; the game is created at runtime.");
     }
@@ -63,5 +67,38 @@ public sealed class StarlightPortraitImport : AssetPostprocessor
         importer.mipmapEnabled = false;
         importer.maxTextureSize = 1024;
         importer.textureCompression = TextureImporterCompression.Compressed;
+    }
+}
+
+// glTFast imports materials at runtime; the build cannot infer their shader variants from scene references.
+public sealed class StarlightShaderRetention : IPreprocessBuildWithReport
+{
+    public int callbackOrder => -100;
+    public void OnPreprocessBuild(BuildReport report) { IncludeRuntimeShaders(); }
+    public static void IncludeRuntimeShaders()
+    {
+        var assets=AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+        if(assets==null || assets.Length==0) { Debug.LogWarning("Starlight: GraphicsSettings not found."); return; }
+        var settings=new SerializedObject(assets[0]);
+        var array=settings.FindProperty("m_AlwaysIncludedShaders");
+        if(array==null) { Debug.LogWarning("Starlight: always included shader list unavailable."); return; }
+        var shaders=new HashSet<Shader>();
+        for(int i=0;i<array.arraySize;i++) {
+            var shader=array.GetArrayElementAtIndex(i).objectReferenceValue as Shader;
+            if(shader!=null)shaders.Add(shader);
+        }
+        foreach(var name in new[]{"Standard","Standard (Specular setup)","UI/Default","Sprites/Default","Unlit/Texture","glTF/PbrMetallicRoughness","glTF/Unlit","ShaderGraphs/glTF-pbrMetallicRoughness","ShaderGraphs/glTF-unlit"}) {
+            var shader=Shader.Find(name); if(shader!=null)shaders.Add(shader);
+        }
+        foreach(var guid in AssetDatabase.FindAssets("t:Shader",new[]{"Packages/com.unity.cloud.gltfast"})) {
+            var path=AssetDatabase.GUIDToAssetPath(guid);
+            if(path.Contains("/URP/") || path.Contains("/HDRP/"))continue;
+            var shader=AssetDatabase.LoadAssetAtPath<Shader>(path);
+            if(shader!=null && shader.isSupported)shaders.Add(shader);
+        }
+        array.arraySize=shaders.Count;int index=0;
+        foreach(var shader in shaders) array.GetArrayElementAtIndex(index++).objectReferenceValue=shader;
+        settings.ApplyModifiedPropertiesWithoutUndo();AssetDatabase.SaveAssets();
+        Debug.Log("Starlight: preserved "+shaders.Count+" runtime shaders.");
     }
 }

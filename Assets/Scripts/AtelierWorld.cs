@@ -34,9 +34,10 @@ namespace StarlightUnity
                 warmLight.SetColor("_EmissionColor",new Color(1f,.50f,.22f)*1.3f);
             }
             BuildRoom();
+            CoutureRoom.Decorate(transform);
             var person = new GameObject("Lia - modelo 3D e looks");
             person.transform.SetParent(transform,false);
-            person.transform.localPosition = new Vector3(0,.10f,.32f);
+            person.transform.localPosition = new Vector3(0,.23f,.32f);
             Avatar = person.AddComponent<LiaAvatar>();
 
             var key = new GameObject("Atelier warm key").AddComponent<Light>();
@@ -44,14 +45,18 @@ namespace StarlightUnity
             key.type=LightType.Spot;
             key.transform.localPosition=new Vector3(-2f,4.4f,-2.3f);
             key.transform.LookAt(new Vector3(0,1.1f,0));
-            key.spotAngle=80;key.range=11;key.intensity=3.3f;key.color=new Color(1f,.82f,.73f);
+            key.spotAngle=85;key.range=11;key.intensity=1.65f;key.color=new Color(1f,.89f,.79f);
+            key.shadows=LightShadows.Soft; key.shadowStrength=.62f;
 
             var rim = new GameObject("Atelier rim fill").AddComponent<Light>();
             rim.transform.SetParent(transform,false);
             rim.type=LightType.Spot;
             rim.transform.localPosition=new Vector3(2.2f,3.2f,2.7f);
             rim.transform.LookAt(new Vector3(0,1.0f,0));
-            rim.spotAngle=75;rim.range=9;rim.intensity=2.0f;rim.color=new Color(.79f,.68f,1f);
+            rim.spotAngle=75;rim.range=9;rim.intensity=1.5f;rim.color=new Color(1f,.88f,.75f);
+            var fill=new GameObject("Editorial fill").AddComponent<Light>();
+            fill.transform.SetParent(transform,false);fill.type=LightType.Point;
+            fill.transform.localPosition=new Vector3(1.9f,2.2f,-2.4f);fill.range=8;fill.intensity=.9f;fill.color=new Color(.86f,.91f,1f);
         }
 
         private Material Mat(Color c,float metal,float smooth)

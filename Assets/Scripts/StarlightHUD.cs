@@ -14,6 +14,8 @@ namespace StarlightUnity
         private RectTransform content;
         private RectTransform actionPanel;
         private RectTransform noticePanel;
+        private RectTransform headerPanel, navPanel;
+        private CoutureMenu coutureMenu;
         private Text titleText;
         private Text statsText;
         private Text noticeText;
@@ -98,6 +100,7 @@ namespace StarlightUnity
             Stretch(root,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);
 
             var header=Rect("Header",root);
+            headerPanel=header;
             Stretch(header,new Vector2(0,1),Vector2.one,new Vector2(0,-160),Vector2.zero);
             Back(header,new Color(.065f,.035f,.11f,.91f));
             titleText=TextAt("STARLIGHT",Rect("Title",header),47,White);
@@ -137,6 +140,7 @@ namespace StarlightUnity
             Stretch((RectTransform)noticeText.transform,Vector2.zero,Vector2.one,new Vector2(20,0),new Vector2(-20,0));
 
             var bar=Rect("Bottom Navigation",root);
+            navPanel=bar;
             Stretch(bar,Vector2.zero,new Vector2(1,.105f),Vector2.zero,Vector2.zero);
             Back(bar,new Color(.06f,.032f,.105f,.98f));
             var row=bar.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -147,6 +151,7 @@ namespace StarlightUnity
             NavButton("Merge",Section.Merge,bar);
             NavButton("Moda",Section.Wardrobe,bar);
             NavButton("Social",Section.Social,bar);
+            coutureMenu = new CoutureMenu(root, game, font);
         }
         private void NavButton(string text, Section page, Transform parent)
         {
@@ -217,6 +222,13 @@ namespace StarlightUnity
         public void Refresh()
         {
             if(game==null || content==null)return;
+            bool couture = game.Current == Section.Wardrobe;
+            headerPanel.gameObject.SetActive(!couture);
+            navPanel.gameObject.SetActive(!couture);
+            actionPanel.gameObject.SetActive(!couture);
+            noticePanel.gameObject.SetActive(!couture);
+            coutureMenu.SetVisible(couture);
+            if(couture) { atelierStatusText=null; coutureMenu.Refresh(); return; }
             runwayMeter=null;
             atelierStatusText=null;
             for(int i=content.childCount-1;i>=0;i--) Destroy(content.GetChild(i).gameObject);
