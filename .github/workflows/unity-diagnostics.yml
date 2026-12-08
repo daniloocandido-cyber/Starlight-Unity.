@@ -26,23 +26,26 @@ jobs:
           def fetch(suffix):
               req=urllib.request.Request(host+path+suffix,headers={'Authorization':'Basic '+key,'Accept':'application/json'})
               try:
-                  with opener.open(req,timeout=30) as r: raw=r.read(5000000).decode('utf-8','replace')
+                  with opener.open(req,timeout=30) as r: raw=r.read().decode('utf-8','replace')
               except urllib.error.HTTPError as e:
                   if e.code!=303: print('HTTP',e.code,suffix);return ''
                   raw=e.read().decode('utf-8','replace')
               try:
                   obj=json.loads(raw)
                   if isinstance(obj,str) and obj.startswith('https://'):
-                      with urllib.request.urlopen(obj,timeout=60) as r: return r.read(12000000).decode('utf-8','replace')
+                      with urllib.request.urlopen(obj,timeout=60) as r: return r.read().decode('utf-8','replace')
                   return json.dumps(obj,ensure_ascii=False,indent=2)
               except ValueError: return raw
           for suffix in ['/failures','/log']:
               print('Endpoint',suffix)
               raw=fetch(suffix)
               lines=raw.splitlines()
-              selected=[line for line in lines if re.search(r'error CS\d+|Assets/.*\.cs|compilation failed|shader error|exception|build failed|failure|errorMessage',line,re.I)]
+              selected=[line for line in lines if re.search(r'error CS\d+|Assets/.*\.cs\(\d+|compilation failed|shader error|build failed|failure|errorMessage|BuildFailedException|NullReferenceException|ArgumentException:|error:|error building|failed to|Starlight:',line,re.I)]
               if suffix=='/failures' and not selected: selected=lines[:60]
-              for line in selected[:100]:
+              if suffix=='/log':
+                  print('Total log lines:',len(lines))
+                  selected=selected[-120:]+lines[-100:]
+              for line in selected:
                   # Keep secrets, signed URLs and credentials out of Actions logs.
                   line=line.replace(key,'[redacted]')
                   line=re.sub(r'https?://[^\s"<>]+','[url]',line)
