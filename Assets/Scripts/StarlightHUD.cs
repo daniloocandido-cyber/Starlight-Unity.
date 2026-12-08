@@ -18,6 +18,7 @@ namespace StarlightUnity
         private Text statsText;
         private Text noticeText;
         private Text runwayMeter;
+        private Text atelierStatusText;
         private readonly Dictionary<string, Sprite> sprites = new Dictionary<string, Sprite>();
         private Sprite roundedSprite;
         private readonly Dictionary<Section, Image> navHighlights = new Dictionary<Section, Image>();
@@ -197,6 +198,18 @@ namespace StarlightUnity
             var component=pic.gameObject.AddComponent<Image>();
             component.sprite=image;component.preserveAspect=true;
         }
+        public void UpdateAtelierStatus(string status)
+        {
+            if(atelierStatusText!=null) atelierStatusText.text=status;
+        }
+        private void AtelierStatus()
+        {
+            var rt=RowItem("Avatar load status",63,new Color(.12f,.09f,.17f,.80f));
+            var textRt=Rect("Status",rt);
+            Stretch(textRt,Vector2.zero,Vector2.one,new Vector2(18,0),new Vector2(-18,0));
+            atelierStatusText=TextAt(game.Atelier.LookStatus,textRt,22,Muted,TextAnchor.MiddleCenter);
+        }
+
         public void UpdateRunwayMeter(float phase)
         {
             if(runwayMeter != null) runwayMeter.text="PRECISÃO  [" + new string('─',Mathf.Clamp(Mathf.FloorToInt(phase*16),0,16)) + "◆" + new string('─',Mathf.Clamp(16-Mathf.FloorToInt(phase*16),0,16)) + "]";
@@ -205,6 +218,7 @@ namespace StarlightUnity
         {
             if(game==null || content==null)return;
             runwayMeter=null;
+            atelierStatusText=null;
             for(int i=content.childCount-1;i>=0;i--) Destroy(content.GetChild(i).gameObject);
             var data=game.State;
             statsText.text="✦ " + data.stars + "   ● " + data.coins + "   ⚡ " + data.energy + "   ♥ " + data.fans;
@@ -288,6 +302,7 @@ namespace StarlightUnity
             titleText.text="STARLIGHT  /  ATELIÊ";
             Label("ATELIÊ AURORA   ✦   PROVADOR 3D",29,Gold,74);
             Label("LIA MORAES   ·   "+GameController.Outfits[game.State.costume],26,White,72);
+            AtelierStatus();
             Action("01   CASUAL URBANO",()=>game.SelectOutfit(0),
                 game.State.costume==0?Rose:new Color(.21f,.14f,.31f,.97f),74);
             Action("02   NOITE DE GALA",()=>game.SelectOutfit(1),
