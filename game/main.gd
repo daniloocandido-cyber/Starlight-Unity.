@@ -301,17 +301,30 @@ func draw_page(animated: bool):
 func background(hero=false):
     panel(scene,Rect2(0,0,720,h),Color("#251827"),Color.TRANSPARENT,0)
     if hero:
-        # Reserve the header area. The portrait is no longer hidden behind the HUD.
-        var frame=Control.new()
-        frame.clip_contents=true
-        frame.mouse_filter=Control.MOUSE_FILTER_IGNORE
-        place(frame,scene,Rect2(0,150,720,maxf(400,h-260)))
-        hero_layer=pic(frame,"hero_feature.jpg",Rect2(0,0,720,frame.size.y),true)
-        hero_layer.pivot_offset=Vector2(360,frame.size.y*0.16)
-        fade(scene,Rect2(0,150,720,65),Color(0.15,0.09,0.16,0.50),Color(0.15,0.09,0.16,0))
-        fade(scene,Rect2(0,h-440,720,330),Color(0.15,0.09,0.16,0),Color(0.15,0.09,0.16,0.99))
+        var actor="lia"
+        if page=="story":
+            var speaker=SPEAKERS[mini(12,core.story())]
+            if speaker=="BIANCA":actor="bianca"
+            elif speaker=="HELENA":actor="helena"
+        var sc=SubViewportContainer.new()
+        sc.stretch=true
+        sc.mouse_filter=Control.MOUSE_FILTER_IGNORE
+        place(sc,scene,Rect2(0,150,720,maxf(400,h-260)))
+        var vp=SubViewport.new()
+        vp.size=Vector2i(720,int(maxf(400,h-260)))
+        vp.own_world_3d=true
+        vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+        vp.msaa_3d=Viewport.MSAA_2X
+        sc.add_child(vp)
+        var model_view=Wardrobe.new()
+        model_view.actor=actor
+        model_view.index=core.outfit()
+        model_view.room_level=core.room_level()
+        vp.add_child(model_view)
+        fade(scene,Rect2(0,150,720,65),Color(0.15,0.09,0.16,0.35),Color(0.15,0.09,0.16,0))
+        fade(scene,Rect2(0,h-440,720,330),Color(0.15,0.09,0.16,0),Color(0.15,0.09,0.16,0.98))
     else:
-        fade(scene,Rect2(0,0,720,h),Color("#eee7f7"),Color("#b7a5cb"))
+        fade(scene,Rect2(0,0,720,h),Color("#f5f0fa"),Color("#ddd0e8"))
 
 func header():
     var top=panel(scene,Rect2(14,12,692,138),Color("#fff8f4"),Color("#cfb7d4"),24,true)
@@ -411,7 +424,7 @@ func merge_page():
         var check=panel(card,Rect2(8,112,65,30),MINT if ready else Color("#e9dceb"),Color.TRANSPARENT,11)
         order_checks.append(check)
         label(check,"OK" if ready else "1 item",Rect2(0,0,65,30),15,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
-    var gap=5.0
+    var gap=4.0
     var cw=(664.0-6*gap)/7
     var ch=minf(cw,maxf(43.0,(h-576.0-7*gap)/8.0))
     var board_y=328.0
@@ -422,11 +435,11 @@ func merge_page():
         var tile=panel(scene,r,CREAM,Color("#d8c9e6"),11)
         tile.pivot_offset=r.size/2
         cell_nodes.append(tile)
-        var icon=pic(tile,"spool",Rect2(0,0,cw,ch))
+        var icon=pic(tile,"spool",Rect2(-1,-1,cw+2,ch+2))
         icon.pivot_offset=icon.size/2
         cell_icons.append(icon)
-        var badge=panel(tile,Rect2(cw-24,ch-23,23,22),Color("#77608e"),Color("#f2d7b2"),10)
-        cell_levels.append(label(badge,"",Rect2(0,0,23,22),14,CREAM,HORIZONTAL_ALIGNMENT_CENTER,true))
+        var badge=panel(tile,Rect2(cw-21,ch-20,20,19),Color("#77608e"),Color("#f2d7b2"),9)
+        cell_levels.append(label(badge,"",Rect2(0,0,20,19),13,CREAM,HORIZONTAL_ALIGNMENT_CENTER,true))
     var info_y=board_y+bh+13
     var info_h=maxf(30,minf(51,h-207-info_y))
     var info=panel(scene,Rect2(20,info_y,680,info_h),CREAM,Color("#d4bfdc"),14)
@@ -646,7 +659,7 @@ func wardrobe_page():
     background()
     var heading=label(scene,"Camarim Aurora",Rect2(20,160,680,52),37,WINE,HORIZONTAL_ALIGNMENT_CENTER)
     heading.add_theme_font_override("font",editorial)
-    var view_h=minf(680,maxf(280,h-590))
+    var view_h=maxf(280,h-590.0)
     showroom_rect=Rect2(18,220,684,view_h)
     panel(scene,Rect2(10,212,700,view_h+16),CREAM,Color("#d9c2e0"),22,true)
     var sc=SubViewportContainer.new()
@@ -670,8 +683,8 @@ func wardrobe_page():
     for i in range(3):
         var idx=i
         var card=panel(scene,Rect2(20+i*228,y+42,224,115),CREAM,Color("#cdb5dc"),17,true)
-        var swatch=panel(card,Rect2(9,9,50,50),OUTFIT_COLORS[i],Color("#f6dcac"),23,true)
-        pic(card,"dress",Rect2(8,5,52,54))
+        panel(card,Rect2(6,5,56,54),Color("#f5e9ed"),Color("#e1c8d4"),12)
+        pic(card,"outfit_"+str(i),Rect2(6,3,56,60))
         label(card,OUTFT[i],Rect2(66,7,151,50),18,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
         var status="Vestindo" if core.outfit()==i else ("Usar" if core.outfit_unlocked(i) else str(75 if i==1 else 125)+" moedas")
         button(card,Rect2(7,66,210,42),status,"",func():choose_outfit(idx),core.outfit()==i)
@@ -737,12 +750,6 @@ func story_page():
     label(heading,"ATO "+str(chapter)+"  •  "+["A ESTREIA","OS BASTIDORES","A PASSARELA"][chapter-1],Rect2(5,0,668,36),23,GOLD,HORIZONTAL_ALIGNMENT_CENTER,true)
     for j in range(12):
         panel(heading,Rect2(24+j*53,46,43,6),GOLD if j<beat else Color("#77536c"),Color.TRANSPARENT,3)
-    var actor="client" if SPEAKERS[beat]=="BIANCA" else ("helena" if SPEAKERS[beat]=="HELENA" else "")
-    if actor!="":
-        var portrait=pic(scene,actor+"_portrait.jpg",Rect2(88,236,544,maxf(235,h-656)),true)
-        portrait.modulate.a=0
-        var enter=portrait.create_tween()
-        enter.tween_property(portrait,"modulate:a",1.0,0.32)
     var p=panel(scene,Rect2(19,h-421,682,293),CREAM,GOLD,23,true)
     label(p,SPEAKERS[beat],Rect2(22,13,638,38),22,WINE,HORIZONTAL_ALIGNMENT_LEFT,true)
     var text=label(p,DIALOGUE[beat],Rect2(22,54,638,139),25,INK)
@@ -851,6 +858,10 @@ func run_qa():
     var copy=StudioCore.new()
     assert(copy.restore(test.snapshot(),1000))
     assert(copy.coins()==test.coins())
+    for name in ["lia_0","lia_1","lia_2","bianca","helena"]:
+        assert(ResourceLoader.exists("res://art/characters/"+name+".glb"))
+        var model=load("res://art/characters/"+name+".glb") as PackedScene
+        assert(model!=null)
     var capture="--qa-capture" in OS.get_cmdline_user_args()
     assert(test.generate_beauty(1000)>=0)
     assert(test.choose_outfit(1))
@@ -864,11 +875,30 @@ func run_qa():
         draw_page(false)
         await get_tree().process_frame
         await get_tree().process_frame
+        if p=="wardrobe":
+            assert(is_instance_valid(showroom))
+            assert(not showroom.imported_meshes.is_empty())
+            var has_morph=false
+            for mi in showroom.imported_meshes:
+                if mi.get_blend_shape_count()>=3:has_morph=true
+            assert(has_morph)
         if capture:
             await get_tree().create_timer(0.42).timeout
             await RenderingServer.frame_post_draw
             var image=get_viewport().get_texture().get_image()
             assert(image.save_png("user://"+p+".png")==OK)
+    if capture:
+        core.choose_outfit(1)
+        page="wardrobe"
+        draw_page(false)
+        await get_tree().create_timer(.55).timeout
+        await RenderingServer.frame_post_draw
+        assert(get_viewport().get_texture().get_image().save_png("user://wardrobe_emerald.png")==OK)
+        core.choose_outfit(2)
+        draw_page(false)
+        await get_tree().create_timer(.55).timeout
+        await RenderingServer.frame_post_draw
+        assert(get_viewport().get_texture().get_image().save_png("user://wardrobe_ruby.png")==OK)
     # Exercise real UI effects, not just the native data model.
     core.reset(now())
     page="merge"
@@ -880,5 +910,5 @@ func run_qa():
         await RenderingServer.frame_post_draw
         assert(get_viewport().get_texture().get_image().save_png("user://merge_effect.png")==OK)
     await get_tree().create_timer(0.75).timeout
-    print("STARLIGHT_QA_PASS: two item chains, wardrobe, missions, six scenes and merge animation")
+    print("STARLIGHT_QA_PASS: imported CC0 meshes, blend shapes, two item chains, wardrobe, missions, six scenes and merge animation")
     get_tree().quit(0)

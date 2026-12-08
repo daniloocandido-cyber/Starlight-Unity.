@@ -1,0 +1,57 @@
+{
+  "lia": {
+    "source": "https://mint.gg/free-3d-models/woman-in-evening-gown",
+    "url": "https://cdn.mint.gg/owned-artifacts/0c4c7115f3bb505affd6f2781616f764e50a8d487c6719f1714d331ada5bff90",
+    "license": "CC0-1.0"
+  },
+  "bianca": {
+    "source": "https://mint.gg/free-3d-models/woman-in-cocktail-dress",
+    "url": "https://cdn.mint.gg/owned-artifacts/8111f09d4f7d0dea01a3b3103389a6aec0e6e629b217bca3a891be4209625a4d",
+    "license": "CC0-1.0"
+  },
+  "helena": {
+    "source": "https://mint.gg/free-3d-models/businesswoman-character",
+    "url": "https://cdn.mint.gg/owned-artifacts/d52d6615009fe29fe71967b71bbe933560bf6237cddb1cb72d70c677aff75ec0",
+    "license": "CC0-1.0"
+  },
+  "perfume": {
+    "source": "https://mint.gg/free-3d-models/glass-perfume-bottle",
+    "url": "https://cdn.mint.gg/owned-artifacts/fe7915df4cff7fcad4a915411b60916b5b85fdb5059ad4de52e51ce4c2d3e78d",
+    "license": "CC0-1.0"
+  },
+  "bag": {
+    "source": "https://mint.gg/free-3d-models/black-leather-handbag",
+    "url": "https://cdn.mint.gg/owned-artifacts/d97bf7b571eb271e1907091debdbb4928286c877909fde66d7abb6bf09028c48",
+    "license": "CC0-1.0"
+  },
+  "bow": {
+    "source": "https://mint.gg/free-3d-models/red-christmas-bow",
+    "url": "https://cdn.mint.gg/owned-artifacts/f14c7db09c0bccd2d85478a3b7cfd7361436fd1197a9376ea37a68d531d3de1c",
+    "license": "CC0-1.0"
+  },
+  "dress": {
+    "source": "https://mint.gg/free-3d-models/princess-ball-gown",
+    "url": "https://cdn.mint.gg/owned-artifacts/a0f9ba145329bb1a7967d1be6033ec4efe2e6f63f9116d1dc63ac03b137e5217",
+    "license": "CC0-1.0"
+  },
+  "heels": {
+    "source": "https://mint.gg/free-3d-models/platform-high-heel-shoes",
+    "url": "https://cdn.mint.gg/owned-artifacts/7bccf9d521e45d6d572bfbfce566e0323b9a60151dce7c5befc79f09182ce020",
+    "license": "CC0-1.0"
+  },
+  "necklace": {
+    "source": "https://mint.gg/free-3d-models/pearl-necklace",
+    "url": "https://cdn.mint.gg/owned-artifacts/25ecc1b3b42d2146ec8133bf86d9351188b35f3ebcc8d14f4ed74a09db6416de",
+    "license": "CC0-1.0"
+  },
+  "crown": {
+    "source": "https://mint.gg/free-3d-models/princess-tiara",
+    "url": "https://cdn.mint.gg/owned-artifacts/bc75dde288c3c064d3defbd033396356c52fee3aa155c315e2f7d2ac46164967",
+    "license": "CC0-1.0"
+  },
+  "generator": {
+    "source": "https://mint.gg/free-3d-models/sewing-machine",
+    "url": "https://cdn.mint.gg/owned-artifacts/93c2705b0a4b255d9231a701bb85992acfbc64f1222f8f4605fab7971b7a72fa",
+    "license": "CC0-1.0"
+  }
+}

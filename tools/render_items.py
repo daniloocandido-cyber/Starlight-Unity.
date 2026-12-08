@@ -7,7 +7,7 @@ from PIL import Image, ImageOps, ImageFilter
 
 OUT=Path("game/art")
 OUT.mkdir(parents=True,exist_ok=True)
-N=256
+N=336
 F=np.float32
 def unit(v):
     v=np.asarray(v,dtype=F)
@@ -272,7 +272,7 @@ def render(name):
     # Fit the geometry to the tile without clipping; transparent contact shadow.
     bbox=image.getbbox()
     image=image.crop(bbox)
-    image.thumbnail((228,223),Image.Resampling.LANCZOS)
+    image.thumbnail((302,297),Image.Resampling.LANCZOS)
     result=Image.new("RGBA",(N,N))
     sx=(N-image.width)//2;sy=(N-image.height)//2-3
     yy,xx=np.mgrid[0:N,0:N]
