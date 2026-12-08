@@ -65,6 +65,7 @@ namespace StarlightUnity
         {
             World.Animate(Time.deltaTime);
             if (Current == Section.Runway && RunwayActive) Hud.UpdateRunwayMeter(RunwayPhase);
+            if (Current == Section.Wardrobe) Hud.UpdateAtelierStatus(Atelier.LookStatus);
         }
         private void OnApplicationPause(bool pause) { if (pause) Persist(); }
         private void OnApplicationQuit() { Persist(); }
