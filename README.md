@@ -1,25 +1,23 @@
-# Starlight — protótipo Unity
+# Starlight — Aurora / reboot
 
-Projeto privado do jogo Starlight (moda, merge, passarela, história e relacionamentos).
+Base nova, em Unity 6000.3.0f1, Android em retrato.
 
-**Estado atual:** a versão Unity é um protótipo em C# que ainda não foi compilado ou testado no Unity Editor. A versão Android 0.20 (WebView) é separada: não a desinstale; os saves ainda não migram.
+## Escopo desta entrega
 
-## Enviar pelo celular
+- Menu principal nativo com arte incorporada, composição vertical e área segura.
+- Interface interativa, ícones próprios sombreados e navegação.
+- Tabuleiro merge 7×8, combinação e movimentação de peças, energia, pedidos e recompensas.
+- Primeiro diálogo da história e uma coleção ilustrada com favorito.
+- Novo armazenamento local, independente do protótipo anterior.
+- Sem glTFast, importação dinâmica de modelos, pacotes gráficos externos ou manipulação de shaders.
+- Nenhum arquivo do Hollywood Merge foi utilizado. Os prints orientam apenas o tipo de experiência.
 
-1. No ChatGPT, baixe o arquivo **Starlight_Unity_01_Projeto.zip** (aproximadamente 3,9 MB).
-2. Neste repositório, toque em **Add file → Upload files**. Se essa opção não aparecer no celular, ative **Site para computador** no Chrome.
-3. Escolha o ZIP inteiro. **Não extraia o ZIP no Android.** Mantenha o nome `Starlight_Unity_01_Projeto.zip`.
-4. Confirme com **Commit changes**.
-5. Abra a aba **Actions → Importar projeto Unity a partir do ZIP**. A automação extrai `Assets/`, `Packages/`, `ProjectSettings/` e `Docs/` para a raiz do repositório e faz um novo commit.
+## Limites e origem da arte
 
-Se o ZIP tiver outro nome ou não for enviado à raiz, a importação não acontecerá.
+A imagem original de Lia já pertencente ao Starlight foi preservada exclusivamente como arte de apresentação, sob o novo caminho Art/LiaAurora. O menu é ilustrado (2D com aparência de render 3D), não uma personagem 3D animável. Os modelos, os scripts e os cenários procedurais anteriores não foram mantidos. Uma nova personagem 3D rigada e roupas intercambiáveis exigem uma etapa própria de produção de assets.
 
-## Próxima fase — build Unity Android
+O repositório antigo fica preservado no ramo archive/pre-reboot-2026-12-08, fora da versão principal, para permitir reversão. A configuração externa do Unity Cloud permanece; a assinatura Android e o identificador existentes são mantidos.
 
-Quando as pastas `Assets`, `Packages` e `ProjectSettings` aparecerem no repositório, conectaremos o projeto no Unity Cloud Build Automation (target Android, editor Unity 6.3). A compilação pode precisar de correções, pois este protótipo ainda não foi executado no Editor.
+## Build
 
-**Importante:** criar o repositório e enviar o ZIP não cria um APK automaticamente. A build é uma etapa posterior.
-
-## Direitos
-
-Não foram importados arquivos proprietários do Hollywood Merge. A Maya é um recurso Mixamo usado dentro do jogo; veja os termos em `Docs/Maya_licenca.md` após a extração.
+Unity Cloud usa o hook StarlightSetup.PrepareScene. O APK deve ser validado no Android antes de afirmar que está funcionando. Não há captura real nem teste visual nesta entrega de código.
