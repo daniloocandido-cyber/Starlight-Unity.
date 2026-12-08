@@ -17,6 +17,8 @@ namespace StarlightUnity
         private Text noticeText;
         private Text runwayMeter;
         private readonly Dictionary<string, Sprite> sprites = new Dictionary<string, Sprite>();
+        private Sprite roundedSprite;
+        private readonly Dictionary<Section, Image> navHighlights = new Dictionary<Section, Image>();
         private static readonly Color Rose = new Color(.94f,.25f,.55f,.98f);
         private static readonly Color Purple = new Color(.25f,.13f,.39f,.98f);
         private static readonly Color Gold = new Color(1f,.72f,.31f,.98f);
@@ -29,6 +31,7 @@ namespace StarlightUnity
             game = controller;
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if(font == null) font = Font.CreateDynamicFontFromOSFont("Arial",32);
+            roundedSprite = MakeRoundedSprite();
             BuildRoot();
         }
         private RectTransform Rect(string name, Transform parent)
@@ -41,10 +44,27 @@ namespace StarlightUnity
         {
             rt.anchorMin = min; rt.anchorMax = max; rt.offsetMin = offsetMin; rt.offsetMax = offsetMax;
         }
+        private Sprite MakeRoundedSprite()
+        {
+            const int size = 64;
+            var tex = new Texture2D(size,size,TextureFormat.RGBA32,false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            for(int y=0;y<size;y++)
+            for(int x=0;x<size;x++)
+            {
+                float dx = Mathf.Max(Mathf.Abs(x-31.5f)-17.5f,0f);
+                float dy = Mathf.Max(Mathf.Abs(y-31.5f)-17.5f,0f);
+                float alpha = Mathf.Clamp01(11f-Mathf.Sqrt(dx*dx+dy*dy));
+                tex.SetPixel(x,y,new Color(1f,1f,1f,alpha));
+            }
+            tex.Apply();
+            return Sprite.Create(tex,new Rect(0,0,size,size),new Vector2(.5f,.5f),100f,0,SpriteMeshType.FullRect,new Vector4(22,22,22,22));
+        }
         private Image Back(RectTransform rt,Color color)
         {
             var img = rt.gameObject.AddComponent<Image>();
             img.color = color;
+            if(roundedSprite!=null) { img.sprite=roundedSprite; img.type=Image.Type.Sliced; }
             return img;
         }
         private Text TextAt(string value,RectTransform rt,int size,Color color,TextAnchor alignment = TextAnchor.MiddleLeft)
@@ -75,18 +95,18 @@ namespace StarlightUnity
             Stretch(root,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);
 
             var header=Rect("Header",root);
-            Stretch(header,new Vector2(0,1),Vector2.one,new Vector2(0,-175),Vector2.zero);
-            Back(header,new Color(.10f,.05f,.17f,.96f));
-            titleText=TextAt("STARLIGHT",Rect("Title",header),58,White);
-            Stretch((RectTransform)titleText.transform,Vector2.zero,Vector2.one,new Vector2(32,70),new Vector2(-25,0));
-            statsText=TextAt("",Rect("Stats",header),28,Gold);
-            Stretch((RectTransform)statsText.transform,Vector2.zero,Vector2.one,new Vector2(35,10),new Vector2(-20,-100));
+            Stretch(header,new Vector2(0,1),Vector2.one,new Vector2(0,-160),Vector2.zero);
+            Back(header,new Color(.065f,.035f,.11f,.91f));
+            titleText=TextAt("STARLIGHT",Rect("Title",header),47,White);
+            Stretch((RectTransform)titleText.transform,Vector2.zero,Vector2.one,new Vector2(38,72),new Vector2(-25,0));
+            statsText=TextAt("",Rect("Stats",header),27,Gold);
+            Stretch((RectTransform)statsText.transform,Vector2.zero,Vector2.one,new Vector2(40,8),new Vector2(-20,-96));
 
             var box=Rect("Action Panel",root);
-            Stretch(box,new Vector2(.025f,.12f),new Vector2(.975f,.665f),Vector2.zero,Vector2.zero);
-            Back(box,new Color(.075f,.04f,.15f,.94f));
+            Stretch(box,new Vector2(.035f,.125f),new Vector2(.965f,.57f),Vector2.zero,Vector2.zero);
+            Back(box,new Color(.065f,.035f,.11f,.90f));
             var viewport=Rect("Scroll Viewport",box);
-            Stretch(viewport,Vector2.zero,Vector2.one,new Vector2(12,14),new Vector2(-12,-14));
+            Stretch(viewport,Vector2.zero,Vector2.one,new Vector2(14,14),new Vector2(-14,-14));
             Back(viewport,new Color(.06f,.04f,.12f,.18f));
             viewport.gameObject.AddComponent<Mask>().showMaskGraphic=false;
             var scroll=box.gameObject.AddComponent<ScrollRect>();
@@ -97,7 +117,7 @@ namespace StarlightUnity
             content.pivot=new Vector2(.5f,1f);
             content.offsetMin=Vector2.zero;content.offsetMax=Vector2.zero;
             var layout=content.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.padding=new RectOffset(20,20,18,26); layout.spacing=14;
+            layout.padding=new RectOffset(17,17,16,26); layout.spacing=12;
             layout.childAlignment=TextAnchor.UpperCenter;
             layout.childControlWidth=true;layout.childForceExpandWidth=true;
             layout.childControlHeight=false;layout.childForceExpandHeight=false;
@@ -106,16 +126,16 @@ namespace StarlightUnity
             scroll.content=content;
 
             var notice=Rect("Notice",root);
-            Stretch(notice,new Vector2(.025f,.77f),new Vector2(.975f,.826f),Vector2.zero,Vector2.zero);
-            Back(notice,new Color(.11f,.06f,.21f,.87f));
-            noticeText=TextAt("",Rect("Notice Text",notice),27,White,TextAnchor.MiddleCenter);
+            Stretch(notice,new Vector2(.07f,.605f),new Vector2(.93f,.65f),Vector2.zero,Vector2.zero);
+            Back(notice,new Color(.09f,.045f,.16f,.88f));
+            noticeText=TextAt("",Rect("Notice Text",notice),24,White,TextAnchor.MiddleCenter);
             Stretch((RectTransform)noticeText.transform,Vector2.zero,Vector2.one,new Vector2(20,0),new Vector2(-20,0));
 
             var bar=Rect("Bottom Navigation",root);
             Stretch(bar,Vector2.zero,new Vector2(1,.105f),Vector2.zero,Vector2.zero);
-            Back(bar,new Color(.095f,.045f,.16f,.98f));
+            Back(bar,new Color(.06f,.032f,.105f,.98f));
             var row=bar.gameObject.AddComponent<HorizontalLayoutGroup>();
-            row.padding=new RectOffset(14,14,16,16);row.spacing=12;
+            row.padding=new RectOffset(18,18,20,20);row.spacing=10;
             row.childForceExpandWidth=true;row.childControlWidth=true;
             row.childForceExpandHeight=true;row.childControlHeight=true;
             NavButton("Cidade",Section.City,bar);
@@ -126,11 +146,13 @@ namespace StarlightUnity
         private void NavButton(string text, Section page, Transform parent)
         {
             var rt=Rect("Nav " + text,parent);
-            var b=Back(rt,Purple).gameObject.AddComponent<Button>();
+            var img=Back(rt,new Color(.19f,.11f,.28f,.98f));
+            navHighlights[page]=img;
+            var b=img.gameObject.AddComponent<Button>();
             b.onClick.AddListener(()=>game.Navigate(page));
             var tx=Rect("Label",rt);
             Stretch(tx,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);
-            TextAt(text,tx,33,White,TextAnchor.MiddleCenter);
+            TextAt(text,tx,27,White,TextAnchor.MiddleCenter);
         }
         private RectTransform RowItem(string name,float height,Color color)
         {
@@ -140,14 +162,14 @@ namespace StarlightUnity
             element.preferredHeight=height;
             return rt;
         }
-        private void Label(string text,int size=33,Color? color=null,float height=90)
+        private void Label(string text,int size=30,Color? color=null,float height=76)
         {
-            var rt=RowItem("Paragraph",height,new Color(.12f,.07f,.23f,.65f));
+            var rt=RowItem("Paragraph",height,new Color(.16f,.105f,.23f,.67f));
             var label=Rect("Text",rt);
             Stretch(label,Vector2.zero,Vector2.one,new Vector2(24,8),new Vector2(-24,-8));
             TextAt(text,label,size,color??White,TextAnchor.MiddleLeft);
         }
-        private void Action(string text,UnityEngine.Events.UnityAction action,Color? color=null,float height=105)
+        private void Action(string text,UnityEngine.Events.UnityAction action,Color? color=null,float height=96)
         {
             var rt=RowItem("Button " + text,height,color??Purple);
             var b=rt.gameObject.AddComponent<Button>();
@@ -155,7 +177,7 @@ namespace StarlightUnity
             ColorBlock cb=b.colors;cb.highlightedColor=Color.Lerp(color??Purple,Color.white,.2f);b.colors=cb;
             var textRt=Rect("Button Label",rt);
             Stretch(textRt,Vector2.zero,Vector2.one,new Vector2(15,5),new Vector2(-15,-5));
-            TextAt(text,textRt,32,White,TextAnchor.MiddleCenter);
+            TextAt(text,textRt,29,White,TextAnchor.MiddleCenter);
         }
         private void Portrait(string key, int height=300)
         {
@@ -183,6 +205,7 @@ namespace StarlightUnity
             var data=game.State;
             statsText.text="✦ " + data.stars + "   ● " + data.coins + "   ⚡ " + data.energy + "   ♥ " + data.fans;
             noticeText.text=game.Notice;
+            foreach(var nav in navHighlights) nav.Value.color = nav.Key == game.Current ? Rose : new Color(.19f,.11f,.28f,.98f);
             switch(game.Current)
             {
                 case Section.City: CityPage();break;
@@ -200,18 +223,21 @@ namespace StarlightUnity
         }
         private void CityPage()
         {
-            titleText.text="STARLIGHT • CIDADE";
-            Label("CIDADE DA FAMA  |  ESTÚDIOS E HISTÓRIAS",32,Gold);
-            Label("Você está em: " + GameController.Places[game.State.location],30,White);
+            titleText.text="STARLIGHT  /  CIDADE";
+            Label("✦  SEU PRÓXIMO CAPÍTULO",29,Gold,74);
+            Label("Lia chega à cidade onde cada look pode mudar seu destino.",27,White,108);
+            Action("▶   CONTINUAR HISTÓRIA",()=>game.Navigate(Section.Story),Rose,115);
+            Action("✧   CRIAR MEU LOOK",()=>game.Navigate(Section.Wardrobe),Purple,96);
+            Label("EXPLORAR A CIDADE",27,Gold,70);
             for(int i=0;i<GameController.Places.Length;i++)
             {
                 int id=i;
-                Action((i==game.State.location?"◆  ":"◇  ")+GameController.Places[i],()=>game.Travel(id),i==game.State.location?Rose:Purple);
+                Action((i==game.State.location?"●   ":"○   ")+GameController.Places[i],
+                    ()=>game.Travel(id),i==game.State.location?Rose:new Color(.20f,.13f,.30f,.96f),80);
             }
-            Action("◈  História — 12 capítulos",()=>game.Navigate(Section.Story),Gold);
-            Action("◈  Passarela interativa",()=>game.Navigate(Section.Runway),Rose);
-            Action("◈  Conversar com o elenco",()=>game.Navigate(Section.Chat),Mint);
-            Action("◈  Maya no estúdio 3D",()=>game.Navigate(Section.Maya),Purple);
+            Action("✦   ENTRAR NA PASSARELA",()=>game.Navigate(Section.Runway),Gold,96);
+            Action("♡   CONVERSAR COM O ELENCO",()=>game.Navigate(Section.Chat),Mint,96);
+            Action("♫   ENSAIO 3D COM MAYA",()=>game.Navigate(Section.Maya),Purple,96);
         }
         private void MergePage()
         {
