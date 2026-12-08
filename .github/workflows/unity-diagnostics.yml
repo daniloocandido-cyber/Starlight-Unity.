@@ -28,10 +28,20 @@ jobs:
               try:
                   with opener.open(req,timeout=30) as r: raw=r.read().decode('utf-8','replace')
               except urllib.error.HTTPError as e:
-                  if e.code!=303: print('HTTP',e.code,suffix);return ''
-                  raw=e.read().decode('utf-8','replace')
+                  if e.code not in (301,302,303,307,308): print('HTTP',e.code,suffix);return ''
+                  location=e.headers.get('Location','')
+                  if location:
+                      url=urllib.parse.urljoin(host+path+suffix,location)
+                      if urllib.parse.urlparse(url).scheme!='https': raise ValueError('Non-HTTPS redirect')
+                      # Never forward the Unity API key to the storage endpoint.
+                      with urllib.request.urlopen(urllib.request.Request(url),timeout=90) as r:
+                          raw=r.read().decode('utf-8','replace')
+                  else:
+                      raw=e.read().decode('utf-8','replace')
               try:
                   obj=json.loads(raw)
+                  if isinstance(obj,dict):
+                      obj=obj.get('url') or obj.get('downloadUrl') or obj
                   if isinstance(obj,str) and obj.startswith('https://'):
                       with urllib.request.urlopen(obj,timeout=60) as r: return r.read().decode('utf-8','replace')
                   return json.dumps(obj,ensure_ascii=False,indent=2)
