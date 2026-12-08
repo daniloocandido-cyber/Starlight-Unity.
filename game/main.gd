@@ -1,20 +1,38 @@
 extends Control
 const Showroom=preload("res://showroom.gd")
-const INK=Color("#392332")
-const WINE=Color("#773454")
-const CREAM=Color("#fff7eb")
-const GOLD=Color("#edc682")
-const ITEM_NAMES=["","Carretel","Tecido","Laço","Kit de costura","Perfume","Bolsa","Vestido"]
-const ICONS=["","spool","fabric","bow","kit","perfume","bag","dress"]
+const Wardrobe=preload("res://wardrobe.gd")
+const INK=Color("#37283d")
+const WINE=Color("#77486b")
+const CREAM=Color("#fff9f4")
+const GOLD=Color("#efc77f")
+const MINT=Color("#a3dec6")
+const OUTFT=["Jardim de seda","Noite esmeralda","Estrela rubi"]
+const OUTFIT_COLORS=[Color("#cf77a0"),Color("#398f89"),Color("#a93d61")]
+const CLIENTS=["Bianca","Helena","Produção"]
+const CLIENT_ART=["client_head","helena_head","hero_head"]
+const MISSION_NAMES=["Primeiros materiais","Mãos de estilista","Agenda cheia","Novo visual","Camarim dos sonhos","Uma nova chance"]
+const MISSION_DESC=["Crie materiais em qualquer gerador.","Combine peças de qualquer coleção.","Entregue pedidos de qualquer cliente.","Desbloqueie um vestido no camarim.","Melhore a decoração do ateliê.","Chegue ao final do primeiro ato."]
+const MISSION_REWARD=[30,40,70,55,65,80]
+const ITEM_NAMES=["","Carretel","Tecido","Laço","Kit de costura","Perfume","Bolsa","Vestido","Batom","Pincel","Pó compacto","Esmalte","Salto de gala","Colar de cristal","Tiara de estrela"]
+const ICONS=["","spool","fabric","bow","kit","perfume","bag","dress","lipstick","brush","compact","polish","heels","necklace","crown"]
 const LOOK_NAMES=["Perfume Aurora","Anel de cristal","Bolsa Rubi"]
 const LOOK_ART=["perfume","ring","bag"]
 const DIALOGUE=[
-    "A luz da manhã entra pelo ateliê. Lia recebe um convite que pode mudar sua carreira.",
-    "Bianca: Preciso de um figurino inesquecível. Minha estreia é amanhã.",
-    "Lia: Vamos criar algo que seja só seu. Cada detalhe contará uma história.",
-    "Helena: A primeira coleção começa agora. Prepare os materiais e conquiste a confiança de Bianca.",
-    "O Ateliê Aurora está ganhando vida. Entregue pedidos para abrir novas oportunidades."
+    "O Ateliê Aurora recebe um convite para vestir uma atriz na estreia de um novo filme.",
+    "Lia, meu figurino foi perdido no transporte. Preciso de algo especial antes de amanhã.",
+    "Você terá um visual único, Bianca. Vou transformar o que temos em uma peça digna da estreia.",
+    "A produção duvida de nós. Mostre que o ateliê consegue cumprir o primeiro pedido.",
+    "Prepare os materiais no tabuleiro e entregue um pedido. O nosso nome está em jogo.",
+    "O primeiro pedido foi aprovado! Uma fotógrafa quer conhecer a pessoa por trás do figurino.",
+    "O vestido ficou incrível. Mas alguém enviou à imprensa um boato sobre o meu contrato.",
+    "Não vamos deixar um boato apagar seu trabalho. Vamos preparar os próximos figurinos.",
+    "Três encomendas concluídas vão mostrar que o Aurora merece um lugar no festival.",
+    "Os convites chegaram. Nossa coleção será apresentada no salão principal!",
+    "A imprensa quer saber como nasceu o Aurora. Posso contar a nossa história?",
+    "Hoje não somos apenas figurantes. Este é o começo de uma carreira construída por nós.",
+    "Fim do primeiro arco. Continue atendendo clientes, completando missões e renovando o ateliê."
 ]
+const SPEAKERS=["NARRAÇÃO","BIANCA","LIA","HELENA","HELENA","LIA","BIANCA","LIA","HELENA","HELENA","BIANCA","LIA","NARRAÇÃO"]
 var core
 var canvas: Control
 var scene: Control
@@ -34,6 +52,9 @@ var drag_icon: TextureRect
 var item_hint: Label
 var order_label: Label
 var deliver_btn: Button
+var order_buttons=[]
+var order_checks=[]
+var order_counts=[]
 var toast_layer: Panel
 var showroom
 var showroom_rect=Rect2()
@@ -136,8 +157,8 @@ func button_surface(bg: Color, edge: Color, raised: bool) -> StyleBoxFlat:
     return s
 
 func skin_button(b: Button, primary: bool):
-    var bg=Color("#e7bb74") if primary else Color("#41263e")
-    var edge=Color("#f7dbac") if primary else Color("#93687e")
+    var bg=Color("#f5ce84") if primary else Color("#eee4f2")
+    var edge=Color("#fff0c2") if primary else Color("#c2a9cc")
     b.add_theme_stylebox_override("normal",button_surface(bg,edge,true))
     b.add_theme_stylebox_override("hover",button_surface(bg.lightened(0.09),edge.lightened(0.1),true))
     b.add_theme_stylebox_override("pressed",button_surface(bg.darkened(0.12),edge,false))
@@ -203,7 +224,7 @@ func press_animation(b: Control,pressed: bool):
 func button(parent: Node,r: Rect2,txt: String,icon: String,act: Callable,primary=false,compact=false) -> Button:
     var b=Button.new()
     b.focus_mode=Control.FOCUS_NONE
-    var fg=INK if primary else CREAM
+    var fg=INK
     skin_button(b,primary)
     place(b,parent,r)
     b.pivot_offset=r.size/2
@@ -250,6 +271,9 @@ func draw_page(animated: bool):
     cell_nodes=[]
     cell_icons=[]
     cell_levels=[]
+    order_buttons=[]
+    order_checks=[]
+    order_counts=[]
     ambient_nodes=[]
     drag_icon=null
     toast_layer=null
@@ -262,6 +286,8 @@ func draw_page(animated: bool):
         "home":home()
         "merge":merge_page()
         "looks":looks()
+        "wardrobe":wardrobe_page()
+        "missions":missions_page()
         "story":story_page()
     header()
     navigation()
@@ -285,29 +311,28 @@ func background(hero=false):
         fade(scene,Rect2(0,150,720,65),Color(0.15,0.09,0.16,0.50),Color(0.15,0.09,0.16,0))
         fade(scene,Rect2(0,h-440,720,330),Color(0.15,0.09,0.16,0),Color(0.15,0.09,0.16,0.99))
     else:
-        pic(scene,"backdrop",Rect2(0,0,720,h),true).modulate=Color("#a18c9a")
-        fade(scene,Rect2(0,0,720,h),Color(0.15,0.09,0.16,0.86),Color(0.15,0.09,0.16,0.98))
+        fade(scene,Rect2(0,0,720,h),Color("#eee7f7"),Color("#b7a5cb"))
 
 func header():
-    var top=panel(scene,Rect2(14,12,692,138),Color("#32182d"),Color("#d1a96b"),24,true)
-    panel(top,Rect2(7,6,678,124),Color.TRANSPARENT,Color("#75485e"),19)
+    var top=panel(scene,Rect2(14,12,692,138),Color("#fff8f4"),Color("#cfb7d4"),24,true)
+    panel(top,Rect2(7,6,678,124),Color.TRANSPARENT,Color("#eee0e9"),19)
     panel(top,Rect2(13,8,80,80),GOLD,Color("#ffebbc"),40,true)
     pic(top,"hero_head",Rect2(17,12,72,72))
-    var brand=label(top,"STARLIGHT",Rect2(106,3,386,44),37,GOLD,HORIZONTAL_ALIGNMENT_LEFT)
+    var brand=label(top,"STARLIGHT",Rect2(106,3,386,44),37,WINE,HORIZONTAL_ALIGNMENT_LEFT)
     brand.add_theme_font_override("font",editorial)
-    label(top,"A T E L I Ê   A U R O R A",Rect2(108,46,382,26),16,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
+    label(top,"A T E L I Ê   A U R O R A",Rect2(108,46,382,26),16,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
     var level=1+floori(core.deliveries()/3.0)
-    label(top,"NÍVEL "+str(level),Rect2(505,9,165,28),19,CREAM,HORIZONTAL_ALIGNMENT_RIGHT,true)
-    var progress=panel(top,Rect2(524,48,145,9),Color("#62354c"),Color.TRANSPARENT,4)
+    label(top,"NÍVEL "+str(level),Rect2(505,9,165,28),19,INK,HORIZONTAL_ALIGNMENT_RIGHT,true)
+    var progress=panel(top,Rect2(524,48,145,9),Color("#e7d6e9"),Color.TRANSPARENT,4)
     var filled=145.0*float(core.deliveries()%3)/3.0
     if filled>0:panel(progress,Rect2(0,0,filled,9),GOLD,Color.TRANSPARENT,4)
     var values=[core.energy(),core.coins(),core.stars()]
     var names=["energy","coin","star"]
     for i in range(3):
-        var m=panel(top,Rect2(12+i*224,92,218,36),Color("#502a43"),Color("#a47772"),18)
+        var m=panel(top,Rect2(12+i*224,92,218,36),Color("#f4eaf6"),Color("#d9c3df"),18)
         panel(m,Rect2(5,3,208,14),Color(1,1,1,0.05),Color.TRANSPARENT,7)
         pic(m,names[i],Rect2(4,-8,51,51))
-        var number=label(m,str(values[i]),Rect2(57,0,149,36),24,CREAM,HORIZONTAL_ALIGNMENT_CENTER,true)
+        var number=label(m,str(values[i]),Rect2(57,0,149,36),24,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
         number.pivot_offset=number.size/2
         metrics.append(number)
 
@@ -324,14 +349,23 @@ func refresh_header():
 
 func navigation():
     var y=h-109
-    var dock=panel(scene,Rect2(10,y,700,100),Color("#241a2a"),Color("#8d6b79"),25,true)
-    panel(dock,Rect2(8,5,684,89),Color.TRANSPARENT,Color("#70435b"),19)
-    var tabs=["home","merge","looks","story"]
-    var arts=["home","orders","dress","book"]
-    var labels=["Início","Merge","Moda","História"]
-    for i in range(4):
+    var dock=panel(scene,Rect2(10,y,700,100),Color("#fff8f4"),Color("#c4a9d0"),25,true)
+    var tabs=["home","merge","wardrobe","missions","story"]
+    var arts=["home","orders","dress","star","book"]
+    var labels=["Início","Merge","Moda","Missões","História"]
+    for i in range(5):
         var dest=tabs[i]
-        button(dock,Rect2(7+i*173,7,166,86),labels[i],arts[i],func():navigate(dest),page==dest,true)
+        var active=page==dest or (page=="looks" and dest=="wardrobe")
+        button(dock,Rect2(7+i*138,7,134,86),labels[i],arts[i],func():navigate(dest),active,true)
+        if dest=="missions" and ready_missions()>0:
+            var dot=panel(dock,Rect2(108+i*138,7,23,23),Color("#d34c81"),Color("#fff5e5"),12)
+            label(dot,str(ready_missions()),Rect2(0,0,23,23),14,CREAM,HORIZONTAL_ALIGNMENT_CENTER,true)
+
+func ready_missions() -> int:
+    var count=0
+    for i in range(6):
+        if not core.mission_claimed(i) and core.mission_progress(i)>=core.mission_target(i):count+=1
+    return count
 
 func home():
     background(true)
@@ -342,6 +376,8 @@ func home():
         var p=pic(scene,"glow",Rect2(45+((i*151)%620),240+((i*173)%int(maxf(220,h-660))),16+i%3*7,16+i%3*7))
         p.modulate.a=0.35
         ambient_nodes.append(p)
+    button(scene,Rect2(554,174,144,108),"Camarim","dress",func():navigate("wardrobe"),true,true)
+    button(scene,Rect2(554,292,144,108),"Missões","star",func():navigate("missions"),false,true)
     panel(scene,Rect2(30,h-357,70,3),GOLD,Color.TRANSPARENT,1)
     var title=label(scene,"Lia Moraes",Rect2(28,h-346,660,68),50,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
     title.add_theme_font_override("font",editorial)
@@ -351,7 +387,7 @@ func home():
     var order=panel(scene,Rect2(20,h-237,680,115),Color("#fff2de"),Color("#e7be7c"),22,true)
     panel(order,Rect2(7,6,666,103),Color.TRANSPARENT,Color("#e9cfae"),17)
     pic(order,"client_head",Rect2(12,9,96,96))
-    label(order,"PRÓXIMO PEDIDO",Rect2(117,8,340,30),16,WINE,HORIZONTAL_ALIGNMENT_LEFT,true)
+    label(order,"AGENDA • 3 CLIENTES",Rect2(117,8,340,30),16,WINE,HORIZONTAL_ALIGNMENT_LEFT,true)
     label(order,ITEM_NAMES[core.goal()],Rect2(117,35,315,40),27,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
     pic(order,"coin",Rect2(120,75,32,32))
     label(order,"+"+str(core.reward()),Rect2(156,75,160,32),22,INK)
@@ -359,40 +395,44 @@ func home():
 
 func merge_page():
     background()
-    var client=panel(scene,Rect2(18,165,684,140),CREAM,GOLD,22,true)
-    pic(client,"client_head",Rect2(12,14,112,112))
-    label(client,"BIANCA • PEDIDO "+str(core.deliveries()+1),Rect2(136,9,430,29),18,WINE,HORIZONTAL_ALIGNMENT_LEFT,true)
-    order_label=label(client,ITEM_NAMES[core.goal()],Rect2(136,40,302,45),28,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
-    pic(client,"coin",Rect2(136,89,32,32))
-    label(client,"+"+str(core.reward())+" moedas   +2 estrelas",Rect2(174,87,310,34),19,INK)
-    pic(client,ICONS[core.goal()],Rect2(395,29,81,81))
-    deliver_btn=button(client,Rect2(490,34,180,70),"Entregar","",deliver,core.can_deliver())
+    for slot in range(3):
+        var s=slot
+        var goal=core.order_goal(s)
+        var card=panel(scene,Rect2(17+s*230,162,224,146),CREAM,Color("#d9c4dd"),19,true)
+        pic(card,CLIENT_ART[s],Rect2(8,6,55,55))
+        label(card,CLIENTS[s],Rect2(66,6,151,31),21,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
+        pic(card,"coin",Rect2(68,35,28,28))
+        label(card,"+"+str(core.order_reward(s)),Rect2(100,35,103,28),20,WINE,HORIZONTAL_ALIGNMENT_LEFT,true)
+        pic(card,ICONS[goal],Rect2(8,59,65,65))
+        label(card,ITEM_NAMES[goal],Rect2(78,63,138,26),17,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
+        order_counts.append(label(card,"0/1",Rect2(80,89,130,21),16,WINE,HORIZONTAL_ALIGNMENT_LEFT,true))
+        var ready=core.order_ready(s)
+        order_buttons.append(button(card,Rect2(76,112,140,30),"Entregar","",func():deliver_order(s),ready))
+        var check=panel(card,Rect2(8,112,65,30),MINT if ready else Color("#e9dceb"),Color.TRANSPARENT,11)
+        order_checks.append(check)
+        label(check,"OK" if ready else "1 item",Rect2(0,0,65,30),15,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
     var gap=5.0
     var cw=(664.0-6*gap)/7
-    var ch=minf(cw,maxf(46.0,(h-585.0-7*gap)/8.0))
-    var board_y=322.0
+    var ch=minf(cw,maxf(43.0,(h-576.0-7*gap)/8.0))
+    var board_y=328.0
     var bh=8*ch+7*gap
-    panel(scene,Rect2(17,board_y-8,686,bh+16),Color("#573349"),Color("#d4a56c"),21,true)
+    panel(scene,Rect2(17,board_y-9,686,bh+18),Color("#a18bb9"),Color("#fdf5ff"),21,true)
     for i in range(56):
         var r=Rect2(28+(i%7)*(cw+gap),board_y+floori(i/7.0)*(ch+gap),cw,ch)
-        var tile=panel(scene,r,CREAM,Color("#d9bba6"),11)
+        var tile=panel(scene,r,CREAM,Color("#d8c9e6"),11)
         tile.pivot_offset=r.size/2
         cell_nodes.append(tile)
-        var icon=pic(tile,"spool",Rect2(1,0,cw-2,ch-2))
+        var icon=pic(tile,"spool",Rect2(0,0,cw,ch))
         icon.pivot_offset=icon.size/2
         cell_icons.append(icon)
-        var badge=panel(tile,Rect2(cw-26,ch-25,24,23),Color("#57364c"),Color("#e4bf8a"),10)
-        cell_levels.append(label(badge,"",Rect2(0,0,24,23),14,CREAM,HORIZONTAL_ALIGNMENT_CENTER,true))
-    var info_y=board_y+bh+15
-    var info_h=maxf(34,minf(65,h-203-info_y))
-    var info=panel(scene,Rect2(20,info_y,680,info_h),Color("#f8e6d6"),GOLD,14)
-    item_hint=label(info,"Combine dois itens iguais.",Rect2(12,0,656,info_h),20,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
-    if h-190-info_y-info_h>125:
-        var note=panel(scene,Rect2(20,info_y+info_h+10,680,94),Color(0.26,0.10,0.20,0.86),GOLD,15)
-        pic(note,"star",Rect2(10,13,65,65))
-        label(note,"PROGRESSO DA COLEÇÃO",Rect2(88,6,560,36),19,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
-        label(note,str(core.deliveries())+" pedidos concluídos · Combine perto das caixas",Rect2(88,44,578,39),18,CREAM)
-    button(scene,Rect2(20,h-190,680,66),"Criar material · 1 energia","spool",generate,true)
+        var badge=panel(tile,Rect2(cw-24,ch-23,23,22),Color("#77608e"),Color("#f2d7b2"),10)
+        cell_levels.append(label(badge,"",Rect2(0,0,23,22),14,CREAM,HORIZONTAL_ALIGNMENT_CENTER,true))
+    var info_y=board_y+bh+13
+    var info_h=maxf(30,minf(51,h-207-info_y))
+    var info=panel(scene,Rect2(20,info_y,680,info_h),CREAM,Color("#d4bfdc"),14)
+    item_hint=label(info,"Combine dois itens iguais.",Rect2(8,0,664,info_h),19,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
+    button(scene,Rect2(20,h-192,334,66),"Costura · 1","spool",func():generate(0),true)
+    button(scene,Rect2(366,h-192,334,66),"Beleza · 1","lipstick",func():generate(1),true)
     update_board()
 
 func update_board():
@@ -401,28 +441,32 @@ func update_board():
     for i in range(56):
         var v=a[i]
         var tile=cell_nodes[i]
-        var matching=chosen>=0 and chosen!=i and v>0 and v==a[chosen] and v<7
+        var matching=chosen>=0 and chosen!=i and v>0 and v==a[chosen] and v!=7 and v!=14
+        var needed=false
+        if v>0:
+            for slot in range(3):
+                if v==core.order_goal(slot):needed=true
         var highlighted=chosen==i or drag_target==i
-        var bg=Color("#ffedbe") if highlighted else (Color("#b3a196") if v==-1 else (Color("#d1c2c2") if v==0 else (Color("#fff0d2") if matching else CREAM)))
-        var edge=Color("#d8a54e") if highlighted or matching else (Color("#967b71") if v==-1 else Color("#c4a9a1"))
-        var s=style(bg,edge,11)
-        s.border_width_bottom=4 if v!=0 else 2
-        if highlighted or matching:
-            s.set_border_width_all(3)
-            s.shadow_size=5
-            s.shadow_color=Color(0.95,0.71,0.30,0.62)
-        tile.add_theme_stylebox_override("panel",s)
+        var bg=Color("#fff0b7") if highlighted or matching else (Color("#c6b8c6") if v==-1 else (Color("#e8e0f0") if v==0 else (Color("#e2f5e9") if needed else Color("#faf5fb"))))
+        var edge=Color("#edb84e") if highlighted or matching else (Color("#76bda0") if needed else Color("#cfbfdc"))
+        var st=style(bg,edge,11)
+        st.border_width_bottom=3 if v!=0 else 1
+        if highlighted or matching or needed:st.set_border_width_all(3)
+        tile.add_theme_stylebox_override("panel",st)
         cell_icons[i].visible=v!=0 and not (dragging and i==source_cell)
         if v!=0:
-            cell_icons[i].texture=tex("locked" if v==-1 else ("generator" if v==-2 else ICONS[v]))
-        cell_levels[i].text=str(v) if v>0 else ""
+            cell_icons[i].texture=tex("locked" if v==-1 else ("generator" if v==-2 else ("compact" if v==-3 else ICONS[v])))
+        cell_levels[i].text=str((v-1)%7+1) if v>0 else ""
         cell_levels[i].get_parent().visible=v>0
         if v==-2:idle_generator=cell_icons[i]
-    item_hint.text=ITEM_NAMES[a[chosen]]+" • nível "+str(a[chosen]) if chosen>=0 and a[chosen]>0 else "Arraste duas peças iguais para combinar."
-    if is_instance_valid(deliver_btn) and deliver_btn.get_meta("primary",false)!=core.can_deliver():
-        skin_button(deliver_btn,core.can_deliver())
-        for child in deliver_btn.get_children():
-            if child is Label:child.add_theme_color_override("font_color",INK if core.can_deliver() else CREAM)
+    item_hint.text=ITEM_NAMES[a[chosen]]+" • nível "+str((a[chosen]-1)%7+1) if chosen>=0 and a[chosen]>0 else "Costura e beleza: combine e entregue pedidos."
+    for slot in range(order_buttons.size()):
+        var ready=core.order_ready(slot)
+        skin_button(order_buttons[slot],ready)
+        order_counts[slot].text="1/1 disponível" if ready else "0/1 necessário"
+        var check=order_checks[slot]
+        check.add_theme_stylebox_override("panel",style(MINT if ready else Color("#e9dceb"),Color.TRANSPARENT,11))
+        check.get_child(0).text="OK" if ready else "1 item"
     refresh_header()
 
 func toast(txt: String):
@@ -507,8 +551,8 @@ func reward_burst(amount: int):
         t.tween_property(coin,"modulate:a",0.0,0.12)
         t.tween_callback(coin.queue_free)
 
-func generate():
-    var i=core.generate(now())
+func generate(family=0):
+    var i=core.generate_beauty(now()) if family==1 else core.generate(now())
     if i<0:
         toast("Energia insuficiente." if i==-1 else "Tabuleiro cheio.")
         return
@@ -519,14 +563,17 @@ func generate():
     bump(i)
 
 func deliver():
-    var amount=core.reward()
-    if core.deliver():
+    deliver_order(0)
+
+func deliver_order(slot: int):
+    var amount=core.order_reward(slot)
+    if core.deliver_order(slot):
         persist()
         chosen=-1
         draw_page(false)
         sound("reward")
         reward_burst(amount)
-    else:toast("Crie o item solicitado por Bianca.")
+    else:toast("Crie o item solicitado por "+CLIENTS[slot]+".")
 
 func move_item(a: int,b: int) -> bool:
     var result=core.move_cell(a,b)
@@ -544,7 +591,8 @@ func move_item(a: int,b: int) -> bool:
 func tap_cell(i: int):
     if i<0:return
     var a=core.cells()
-    if a[i]==-2:generate()
+    if a[i]==-2:generate(0)
+    elif a[i]==-3:generate(1)
     elif a[i]==-1:toast("Combine ao lado para desbloquear.")
     elif i==chosen:
         chosen=-1
@@ -556,9 +604,10 @@ func tap_cell(i: int):
 
 func looks():
     background()
-    var collection_title=label(scene,"Coleção Aurora",Rect2(24,163,672,45),37,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+    button(scene,Rect2(22,166,104,38),"Voltar","",func():navigate("wardrobe"),false)
+    var collection_title=label(scene,"Coleção Aurora",Rect2(24,163,672,45),37,WINE,HORIZONTAL_ALIGNMENT_CENTER)
     collection_title.add_theme_font_override("font",editorial)
-    label(scene,"Acessórios de luxo • visualização 3D",Rect2(24,207,672,35),20,CREAM,HORIZONTAL_ALIGNMENT_CENTER)
+    label(scene,"Acessórios de luxo • visualização 3D",Rect2(24,207,672,35),20,INK,HORIZONTAL_ALIGNMENT_CENTER)
     var view_h=minf(625,maxf(280,h-620))
     showroom_rect=Rect2(24,254,672,view_h)
     panel(scene,Rect2(16,246,688,view_h+16),GOLD,Color("#fbe5b3"),20,true)
@@ -576,8 +625,8 @@ func looks():
     showroom.index=core.look()
     vp.add_child(showroom)
     var y=showroom_rect.end.y+17
-    label(scene,LOOK_NAMES[core.look()],Rect2(20,y,680,42),29,CREAM,HORIZONTAL_ALIGNMENT_CENTER,true)
-    label(scene,"Deslize para girar",Rect2(20,y+43,680,28),17,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+    label(scene,LOOK_NAMES[core.look()],Rect2(20,y,680,42),29,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
+    label(scene,"Deslize para girar",Rect2(20,y+43,680,28),17,WINE,HORIZONTAL_ALIGNMENT_CENTER)
     for i in range(3):
         var card=panel(scene,Rect2(20+i*228,y+82,224,151),Color("#ffe6ae") if core.look()==i else CREAM,GOLD,18,true)
         pic(card,LOOK_ART[i],Rect2(66,3,92,83))
@@ -593,28 +642,125 @@ func choose(i: int):
         draw_page(false)
     else:toast("Moedas insuficientes.")
 
+func wardrobe_page():
+    background()
+    var heading=label(scene,"Camarim Aurora",Rect2(20,160,680,52),37,WINE,HORIZONTAL_ALIGNMENT_CENTER)
+    heading.add_theme_font_override("font",editorial)
+    var view_h=minf(680,maxf(280,h-590))
+    showroom_rect=Rect2(18,220,684,view_h)
+    panel(scene,Rect2(10,212,700,view_h+16),CREAM,Color("#d9c2e0"),22,true)
+    var sc=SubViewportContainer.new()
+    sc.stretch=true
+    sc.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    place(sc,scene,showroom_rect)
+    var vp=SubViewport.new()
+    vp.size=Vector2i(684,int(view_h))
+    vp.own_world_3d=true
+    vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+    vp.msaa_3d=Viewport.MSAA_2X
+    sc.add_child(vp)
+    showroom=Wardrobe.new()
+    showroom.index=core.outfit()
+    showroom.room_level=core.room_level()
+    vp.add_child(showroom)
+    var tag=panel(scene,Rect2(34,232,190,38),Color("#fff8f1"),Color("#ead4b7"),12,true)
+    label(tag,"PROVADOR 3D",Rect2(0,0,190,38),17,WINE,HORIZONTAL_ALIGNMENT_CENTER,true)
+    var y=showroom_rect.end.y+15
+    label(scene,"Escolha o vestido",Rect2(22,y,676,34),22,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
+    for i in range(3):
+        var idx=i
+        var card=panel(scene,Rect2(20+i*228,y+42,224,115),CREAM,Color("#cdb5dc"),17,true)
+        var swatch=panel(card,Rect2(9,9,50,50),OUTFIT_COLORS[i],Color("#f6dcac"),23,true)
+        pic(card,"dress",Rect2(8,5,52,54))
+        label(card,OUTFT[i],Rect2(66,7,151,50),18,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
+        var status="Vestindo" if core.outfit()==i else ("Usar" if core.outfit_unlocked(i) else str(75 if i==1 else 125)+" moedas")
+        button(card,Rect2(7,66,210,42),status,"",func():choose_outfit(idx),core.outfit()==i)
+    button(scene,Rect2(20,y+168,334,54),"Acessórios","",func():navigate("looks"),false)
+    var room_text="Renovar • "+str(5 if core.room_level()==0 else 10)+" estrelas" if core.room_level()<2 else "Camarim completo"
+    button(scene,Rect2(366,y+168,334,54),room_text,"",upgrade_room,core.room_level()<2)
+
+func choose_outfit(i: int):
+    if core.choose_outfit(i):
+        persist()
+        sound("reward")
+        draw_page(false)
+        toast("Novo visual selecionado!")
+    else:toast("Moedas insuficientes. Entregue pedidos.")
+
+func upgrade_room():
+    if core.upgrade_room():
+        persist()
+        draw_page(false)
+        sound("reward")
+        toast("Camarim renovado!")
+    else:toast("Decoração completa." if core.room_level()>=2 else "Estrelas insuficientes.")
+
+func missions_page():
+    background()
+    var title=label(scene,"Agenda do Aurora",Rect2(25,157,670,56),37,WINE,HORIZONTAL_ALIGNMENT_CENTER)
+    title.add_theme_font_override("font",editorial)
+    label(scene,"Conclua objetivos e resgate recompensas",Rect2(25,212,670,30),20,INK,HORIZONTAL_ALIGNMENT_CENTER)
+    var card_h=minf(133,maxf(88,(h-378.0)/6.0))
+    for i in range(6):
+        var idx=i
+        var y=253+i*(card_h+7)
+        var p=panel(scene,Rect2(19,y,682,card_h),CREAM,Color("#d9c2dc"),18,true)
+        var art=["generator","fabric","orders","dress","home","book"][i]
+        pic(p,art,Rect2(9,7,76,76))
+        label(p,MISSION_NAMES[i],Rect2(89,5,435,31),23,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
+        label(p,MISSION_DESC[i],Rect2(89,36,435,29),17,WINE)
+        var target=core.mission_target(i)
+        var progress=mini(core.mission_progress(i),target)
+        var bar=panel(p,Rect2(90,71,288,14),Color("#eadfec"),Color.TRANSPARENT,7)
+        if progress>0:panel(bar,Rect2(0,0,288.0*float(progress)/float(target),14),MINT,Color.TRANSPARENT,7)
+        label(p,str(progress)+"/"+str(target),Rect2(383,65,92,27),17,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
+        var claimed=core.mission_claimed(i)
+        var ready=progress>=target and not claimed
+        label(p,"+"+str(MISSION_REWARD[i])+" moedas",Rect2(487,8,187,29),18,WINE,HORIZONTAL_ALIGNMENT_CENTER,true)
+        button(p,Rect2(487,43,183,46),"Resgatado" if claimed else ("Resgatar" if ready else "Ir"),"",func():mission_action(idx),ready)
+
+func mission_action(i: int):
+    if core.mission_claimed(i):return
+    if core.claim_mission(i):
+        persist()
+        draw_page(false)
+        sound("reward")
+        toast("Missão concluída! Recompensas recebidas.")
+    else:
+        navigate("wardrobe" if i in [3,4] else ("story" if i==5 else "merge"))
+
 func story_page():
     background(true)
-    var heading=panel(scene,Rect2(21,171,678,62),Color(0.26,0.10,0.20,0.91),GOLD,17,true)
-    label(heading,"CAPÍTULO 01 • A ESTREIA",Rect2(5,0,668,62),25,GOLD,HORIZONTAL_ALIGNMENT_CENTER,true)
-    if core.story()==1:
-        pic(scene,"client_portrait.jpg",Rect2(120,238,480,h-650),true)
-    elif core.story()==3:
-        pic(scene,"helena_portrait.jpg",Rect2(120,238,480,h-650),true)
+    var beat=mini(12,core.story())
+    var chapter=1+mini(2,floori(float(beat)/4.0))
+    var heading=panel(scene,Rect2(21,165,678,63),Color("#42273d"),GOLD,17,true)
+    label(heading,"ATO "+str(chapter)+"  •  "+["A ESTREIA","OS BASTIDORES","A PASSARELA"][chapter-1],Rect2(5,0,668,36),23,GOLD,HORIZONTAL_ALIGNMENT_CENTER,true)
+    for j in range(12):
+        panel(heading,Rect2(24+j*53,46,43,6),GOLD if j<beat else Color("#77536c"),Color.TRANSPARENT,3)
+    var actor="client" if SPEAKERS[beat]=="BIANCA" else ("helena" if SPEAKERS[beat]=="HELENA" else "")
+    if actor!="":
+        var portrait=pic(scene,actor+"_portrait.jpg",Rect2(88,236,544,maxf(235,h-656)),true)
+        portrait.modulate.a=0
+        var enter=portrait.create_tween()
+        enter.tween_property(portrait,"modulate:a",1.0,0.32)
     var p=panel(scene,Rect2(19,h-421,682,293),CREAM,GOLD,23,true)
-    var who="BIANCA" if core.story()==1 else ("HELENA" if core.story()==3 else "ATELIÊ AURORA")
-    label(p,who,Rect2(22,13,638,38),21,WINE,HORIZONTAL_ALIGNMENT_LEFT,true)
-    var text=label(p,DIALOGUE[mini(4,core.story())],Rect2(22,56,638,137),25,INK)
+    label(p,SPEAKERS[beat],Rect2(22,13,638,38),22,WINE,HORIZONTAL_ALIGNMENT_LEFT,true)
+    var text=label(p,DIALOGUE[beat],Rect2(22,54,638,139),25,INK)
     text.clip_text=false
     text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-    button(p,Rect2(20,207,642,68),"Ir aos pedidos" if core.story()>=4 else "Continuar","book",advance_story,true)
+    var blocked=(beat==4 and core.deliveries()<1) or (beat==8 and core.deliveries()<3)
+    var action="Concluir pedido" if blocked else ("Voltar ao ateliê" if beat>=12 else "Continuar")
+    button(p,Rect2(20,207,642,68),action,"book",advance_story,true)
 
 func advance_story():
-    core.advance_story()
-    persist()
-    sound("tap")
-    if core.story()>=5:navigate("merge")
-    else:draw_page(false)
+    if core.story()>=12:
+        navigate("home")
+        return
+    if core.advance_story():
+        persist()
+        sound("tap")
+        draw_page(false)
+    else:navigate("merge")
 
 func cell_at(p: Vector2) -> int:
     for i in range(cell_nodes.size()):
@@ -632,7 +778,7 @@ func _input(event):
             if page=="merge":
                 source_cell=cell_at(p)
                 dragging=false
-            if page=="looks" and showroom_rect.has_point(p):
+            if page in ["looks","wardrobe"] and showroom_rect.has_point(p):
                 turning=true
                 if is_instance_valid(showroom):showroom.auto_spin=false
         else:
@@ -706,7 +852,14 @@ func run_qa():
     assert(copy.restore(test.snapshot(),1000))
     assert(copy.coins()==test.coins())
     var capture="--qa-capture" in OS.get_cmdline_user_args()
-    for p in ["home","merge","looks","story"]:
+    assert(test.generate_beauty(1000)>=0)
+    assert(test.choose_outfit(1))
+    assert(test.claim_mission(3))
+    assert(not test.claim_mission(3))
+    assert(test.upgrade_room())
+    assert(copy.restore(test.snapshot(),1000))
+    assert(copy.outfit()==1 and copy.room_level()==1 and copy.mission_claimed(3))
+    for p in ["home","merge","wardrobe","looks","missions","story"]:
         page=p
         draw_page(false)
         await get_tree().process_frame
@@ -727,5 +880,5 @@ func run_qa():
         await RenderingServer.frame_post_draw
         assert(get_viewport().get_texture().get_image().save_png("user://merge_effect.png")==OK)
     await get_tree().create_timer(0.75).timeout
-    print("STARLIGHT_QA_PASS: native core, four scenes and merge animation")
+    print("STARLIGHT_QA_PASS: two item chains, wardrobe, missions, six scenes and merge animation")
     get_tree().quit(0)

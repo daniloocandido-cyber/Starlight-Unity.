@@ -138,6 +138,60 @@ def make(name):
             s.box("gold",(x,1.05,.53),(.20,.18,.09),.035)
         s.box("gold",(0,.60,.54),(.27,.30,.10),.04)
         s.sphere("gem",(0,.61,.61),(.11,.12,.035))
+    elif name=="lipstick":
+        s.cyl("ruby",(0,.36,0),.27,.66)
+        s.cyl("gold",(0,.72,0),.29,.12)
+        s.cyl("dark",(0,.91,0),.22,.31)
+        s.cyl("silk",(0,1.22,0),.17,.40)
+        s.sphere("silk",(0,1.43,0),(.17,.14,.17),.35)
+        s.cyl("gold",(.52,.34,.08),.25,.62)
+        s.cyl("ruby",(.52,.65,.08),.24,.08)
+    elif name=="brush":
+        s.cyl("wood",(0,.42,0),.13,.78)
+        s.cyl("gold",(0,.84,0),.19,.28)
+        s.sphere("dark",(0,1.18,0),(.30,.39,.30))
+        s.sphere("pink",(0,1.37,0),(.25,.20,.25))
+        for y in (.14,.61):s.torus("gold",(0,y,0),.13,.018,axis=1)
+    elif name=="compact":
+        s.cyl("ruby",(0,.28,0),.72,.37)
+        s.cyl("gold",(0,.48,0),.73,.075)
+        s.cyl("pink",(0,.54,0),.60,.09)
+        s.cyl("gold",(0,1.02,-.31),.65,.11,axis=2)
+        s.cyl("gem",(0,1.02,-.23),.56,.045,axis=2)
+        s.box("gold",(0,.63,-.40),(.34,.28,.17),.05)
+    elif name=="polish":
+        s.box("glass",(0,.43,0),(.88,.79,.75),.18)
+        s.box("label",(0,.43,.37),(.50,.29,.045),.04)
+        s.sphere("gold",(0,.43,.405),(.095,.095,.018))
+        s.cyl("gold",(0,.87,0),.22,.12)
+        s.cyl("dark",(0,1.22,0),.25,.58)
+        for y in (1.00,1.43):s.torus("gold",(0,y,0),.25,.022,axis=1)
+    elif name=="heels":
+        for x,z in ((-.35,0),(.35,-.12)):
+            s.sphere("ruby",(x,.24,z+.27),(.30,.19,.54))
+            s.box("ruby",(x,.52,z-.11),(.51,.62,.55),.16,-.10)
+            s.cyl("gold",(x,.22,z-.36),.066,.42)
+            s.box("gold",(x,.17,z+.27),(.51,.075,.75),.035)
+            s.sphere("gold",(x,.43,z+.40),(.105,.10,.045))
+    elif name=="necklace":
+        s.torus("gold",(0,.91,0),.61,.045)
+        for j in range(13):
+            a=math.pi+math.pi*j/12
+            x=.60*math.cos(a);y=.91+.60*math.sin(a)
+            s.sphere("gem" if j%2==0 else "gold",(x,y,.055),(.075,.083,.055))
+        s.sphere("gold",(0,.28,.06),(.21,.25,.095))
+        s.sphere("gem",(0,.28,.15),(.15,.19,.08))
+    elif name=="crown":
+        s.torus("gold",(0,.28,0),.67,.07,axis=1)
+        s.cyl("gold",(0,.35,0),.68,.15)
+        for j in range(8):
+            a=math.tau*j/8
+            x=.60*math.cos(a);z=.60*math.sin(a)
+            s.cyl("gold",(x,.63,z),.105,.49)
+            s.sphere("gem",(x,.92,z),(.13,.15,.13))
+        for j in range(12):
+            a=math.tau*j/12
+            s.sphere("ruby",(.66*math.cos(a),.37,.66*math.sin(a)),(.075,.085,.075))
     elif name=="locked":
         s.box("box",(0,.66,0),(1.35,1.18,1.14),.12)
         s.box("tape",(0,1.26,0),(.28,.09,1.16),.026)
@@ -230,7 +284,7 @@ def render(name):
     result.save(OUT/(name+".png"),optimize=True)
     print("Rendered original 3D icon:",name,flush=True)
 
-for name in ("spool","fabric","bow","kit","perfume","bag","dress","ring","generator","locked"):
+for name in ("spool","fabric","bow","kit","perfume","bag","dress","ring","generator","locked","lipstick","brush","compact","polish","heels","necklace","crown"):
     render(name)
 
 # Seamless marble texture and neutral studio reflection panorama.
