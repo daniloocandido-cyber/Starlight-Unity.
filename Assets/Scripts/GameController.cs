@@ -10,6 +10,7 @@ namespace StarlightUnity
         public GameState State { get; private set; }
         public Section Current { get; private set; }
         public StageWorld World { get; private set; }
+        public AtelierWorld Atelier { get; private set; }
         public MayaGltfLoader Maya { get; private set; }
         public StarlightHUD Hud { get; private set; }
         public StoryCollection Story { get; private set; }
@@ -22,7 +23,7 @@ namespace StarlightUnity
         public float RunwayPhase { get { return Mathf.Repeat(Time.time * 0.75f, 1f); } }
         public string Notice { get; private set; } = "Sua história começa aqui.";
         public static readonly string[] Places = { "Estúdio Lumière", "Ateliê Aurora", "Passarela Neon", "Café dos Artistas", "Noite de Estreia" };
-        public static readonly string[] Outfits = { "Bordeaux", "Noite Dourada", "Turquesa", "Rosa Cinema", "Veludo Violeta", "Ateliê" };
+        public static readonly string[] Outfits = { "Casual Urbano", "Noite de Gala", "Estilo Rebelde" };
         public static readonly string[] Names = { "Helena", "Rafael", "Bianca", "Augusto" };
         public static readonly string[] PortraitKeys = { "helena", "rafael", "bianca", "augusto" };
 
@@ -38,11 +39,16 @@ namespace StarlightUnity
             Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             State = LocalSave.Load();
+            State.costume = Mathf.Clamp(State.costume,0,Outfits.Length-1);
             var text = Resources.Load<TextAsset>("Data/episodes");
             Story = text != null ? JsonUtility.FromJson<StoryCollection>(text.text) : new StoryCollection { episodes = new StoryEpisode[0] };
             World = new GameObject("3D World - Native Unity").AddComponent<StageWorld>();
             World.transform.SetParent(transform);
             Maya = World.PerformerAnchor.gameObject.AddComponent<MayaGltfLoader>();
+            Atelier = new GameObject("Atelier Aurora | 3D Dressing Room").AddComponent<AtelierWorld>();
+            Atelier.transform.SetParent(transform);
+            Atelier.transform.position = new Vector3(100f,0,0);
+            Atelier.SetVisible(false);
             Hud = new GameObject("Starlight HUD").AddComponent<StarlightHUD>();
             Hud.transform.SetParent(transform);
             Hud.Initialize(this);
@@ -51,7 +57,7 @@ namespace StarlightUnity
         private void Start()
         {
             World.SetRoom(State.location);
-            Navigate(Section.City);
+            Navigate(Section.Wardrobe);
         }
         private void Update()
         {
@@ -71,6 +77,7 @@ namespace StarlightUnity
         {
             Current = section;
             World.SetMode(section, State.location);
+            Atelier.SetVisible(section == Section.Wardrobe);
             Maya.ShowMaya(section == Section.Maya);
             if (section == Section.Story) StoryLine = 0;
             if (section != Section.Merge) SelectedCell = -1;
@@ -85,6 +92,7 @@ namespace StarlightUnity
         public void SelectOutfit(int index)
         {
             State.costume = Mathf.Clamp(index, 0, Outfits.Length - 1);
+            Atelier.SelectLook(State.costume);
             Changed("Look escolhido: " + Outfits[State.costume]);
         }
         public void ChangeHair()
