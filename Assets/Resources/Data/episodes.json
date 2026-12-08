@@ -1,0 +1,920 @@
+{
+  "episodes": [
+    {
+      "title": "Uma chance de brilhar",
+      "place": "ATELIÊ · RIO",
+      "cost": 0,
+      "tag": "Um convite muda tudo.",
+      "lines": [
+        {
+          "who": "helena",
+          "text": "Você costurou a madrugada inteira. Até o sol chegou antes da sua pausa."
+        },
+        {
+          "who": "lia",
+          "text": "A cliente tem uma estreia hoje. Eu tenho um café frio e três testes sem resposta."
+        },
+        {
+          "who": "helena",
+          "text": "Então abra a quarta mensagem. O Lumière chamou você para uma audição amanhã."
+        },
+        {
+          "who": "lia",
+          "text": "Lia Costa. Meu nome está mesmo aqui. E se eu travar na frente de todo mundo?"
+        },
+        {
+          "who": "helena",
+          "text": "Escolha uma roupa que te dê coragem. O figurino pode ajudar, mas a voz precisa ser sua."
+        },
+        {
+          "who": "lia",
+          "text": "Pela primeira vez, a próxima cena não está pronta. Eu vou ter que escrevê-la."
+        }
+      ],
+      "choices": [
+        {
+          "text": "Vou com o meu próprio estilo.",
+          "note": "Autenticidade +2 · Helena +1",
+          "after": [
+            {
+              "who": "helena",
+              "text": "Então leve o vestido que você fez. Há uma história em cada costura."
+            },
+            {
+              "who": "lia",
+              "text": "Amanhã eu não vou fingir que já sou uma estrela. Vou mostrar por que quero ser."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "helena",
+              "delta": 1
+            }
+          ]
+        },
+        {
+          "text": "Quero preparar cada detalhe.",
+          "note": "Visão +2 · Helena +1",
+          "after": [
+            {
+              "who": "helena",
+              "text": "Vamos ensaiar a entrada, a fala e a saída. A confiança também se constrói."
+            },
+            {
+              "who": "lia",
+              "text": "Se o medo chegar comigo, vai ter que esperar do lado de fora."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "helena",
+              "delta": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "A primeira audição",
+      "place": "ESTÚDIO LUMIÈRE",
+      "cost": 10,
+      "tag": "O roteiro tem uma página a menos.",
+      "lines": [
+        {
+          "who": "rafael",
+          "text": "Você deve ser a Lia. Sou Rafael, vou ler a outra personagem com você."
+        },
+        {
+          "who": "lia",
+          "text": "Me mandaram só quatro páginas. A sua cópia também termina no meio da frase?"
+        },
+        {
+          "who": "rafael",
+          "text": "Na minha, ela decide voltar. Na versão da diretora, ela parte. Ninguém sabe qual vamos filmar."
+        },
+        {
+          "who": "bianca",
+          "text": "Às vezes o teste é justamente esse: descobrir o que fazer quando ninguém explica nada."
+        },
+        {
+          "who": "lia",
+          "text": "Bianca? Eu vi sua série inteira. Achei que você já tivesse o papel."
+        },
+        {
+          "who": "bianca",
+          "text": "É o que os cartazes fazem parecer. Aqui dentro, eu também estou esperando chamarem meu nome."
+        },
+        {
+          "who": "rafael",
+          "text": "É a nossa vez. Quer seguir a leitura ou encontrar um final seu?"
+        }
+      ],
+      "choices": [
+        {
+          "text": "Improvisar o final da cena.",
+          "note": "Autenticidade +2 · Rafael +1",
+          "after": [
+            {
+              "who": "lia",
+              "text": "Ela não volta por medo de partir. Volta porque decidiu quem merece ficar."
+            },
+            {
+              "who": "rafael",
+              "text": "A diretora parou de fazer anotações para ouvir. Acho que você encontrou o final."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "rafael",
+              "delta": 1
+            }
+          ]
+        },
+        {
+          "text": "Dar força ao que está no roteiro.",
+          "note": "Visão +2 · Bianca +1",
+          "after": [
+            {
+              "who": "lia",
+              "text": "Não preciso mudar as palavras. Preciso entender por que ela não consegue dizê-las."
+            },
+            {
+              "who": "bianca",
+              "text": "Você deixou o silêncio trabalhar. É mais difícil do que parece."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "bianca",
+              "delta": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Entre flashes",
+      "place": "PRIMEIRA ESTREIA",
+      "cost": 16,
+      "tag": "Uma pergunta fora do roteiro.",
+      "lines": [
+        {
+          "who": "helena",
+          "text": "Seu teste virou convite para uma participação. E a participação virou uma estreia."
+        },
+        {
+          "who": "lia",
+          "text": "Dezoito segundos no filme. Meu coração está se comportando como se eu fosse a protagonista."
+        },
+        {
+          "who": "augusto",
+          "text": "A imprensa gosta de uma descoberta. Sorria, fale do Lumière e deixe as perguntas comigo."
+        },
+        {
+          "who": "bianca",
+          "text": "Um repórter está perguntando quem pagou pelo seu papel. Ele me perguntou a mesma coisa no começo."
+        },
+        {
+          "who": "lia",
+          "text": "Ninguém pagou. Trabalhei no ateliê para conseguir ir ao teste."
+        },
+        {
+          "who": "helena",
+          "text": "Você pode responder. Só não precisa transformar a sua noite num julgamento."
+        },
+        {
+          "who": "lia",
+          "text": "Então vou escolher o que quero que lembrem de mim."
+        }
+      ],
+      "choices": [
+        {
+          "text": "Contar de onde eu vim.",
+          "note": "Autenticidade +2 · Helena +1",
+          "after": [
+            {
+              "who": "lia",
+              "text": "Esse vestido saiu de uma mesa de costura. Eu também. Foram muitas mãos até chegar aqui."
+            },
+            {
+              "who": "helena",
+              "text": "Amanhã vão procurar o ateliê. Hoje, aproveite os seus dezoito segundos."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "helena",
+              "delta": 1
+            }
+          ]
+        },
+        {
+          "text": "Trazer a conversa de volta ao filme.",
+          "note": "Visão +2 · Augusto +1",
+          "after": [
+            {
+              "who": "lia",
+              "text": "O filme levou dois anos para ficar pronto. Posso apresentar a equipe que fez isso acontecer?"
+            },
+            {
+              "who": "augusto",
+              "text": "Você sabe conduzir uma entrevista. Vamos conversar sobre o próximo papel."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "augusto",
+              "delta": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "O preço da fama",
+      "place": "REUNIÃO EM SÃO PAULO",
+      "cost": 20,
+      "tag": "Uma assinatura. Muitas condições.",
+      "lines": [
+        {
+          "who": "augusto",
+          "text": "Uma campanha nacional, três filmes, agenda fechada por dois anos. É uma porta grande, Lia."
+        },
+        {
+          "who": "lia",
+          "text": "E esta cláusula? O estúdio passa a aprovar todos os meus projetos, inclusive os que eu escrever."
+        },
+        {
+          "who": "augusto",
+          "text": "É como protegemos o investimento. Você ganha estrutura; nós organizamos o caminho."
+        },
+        {
+          "who": "helena",
+          "text": "Estrutura é uma coisa. Entregar a chave de todas as portas é outra."
+        },
+        {
+          "who": "rafael",
+          "text": "Tenho um roteiro pequeno, filmável na cidade. Eu queria chamar você para criá-lo comigo."
+        },
+        {
+          "who": "lia",
+          "text": "Se eu assinar assim, talvez não possa aceitar nem esse convite."
+        },
+        {
+          "who": "augusto",
+          "text": "Podemos conversar. Mas a campanha não vai esperar para sempre."
+        }
+      ],
+      "choices": [
+        {
+          "text": "Negociar liberdade criativa.",
+          "note": "Visão +2 · Augusto +1",
+          "after": [
+            {
+              "who": "lia",
+              "text": "Quero limites de prazo e meus projetos autorais fora da exclusividade. Vamos reescrever juntos."
+            },
+            {
+              "who": "augusto",
+              "text": "Você veio para uma proposta e trouxe uma contraproposta. Está bem. Vamos ler de novo."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "augusto",
+              "delta": 1
+            }
+          ]
+        },
+        {
+          "text": "Escolher o projeto independente.",
+          "note": "Autenticidade +2 · Rafael +1",
+          "after": [
+            {
+              "who": "lia",
+              "text": "Agradeço o convite. Mas preciso descobrir quem sou antes de entregar esse direito a alguém."
+            },
+            {
+              "who": "rafael",
+              "text": "Nosso orçamento continua minúsculo. Nossa equipe acabou de ficar maior."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "rafael",
+              "delta": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Noite de estrelas",
+      "place": "FESTIVAL ATLÂNTICO",
+      "cost": 24,
+      "tag": "A imagem que ninguém deveria ver.",
+      "lines": [
+        {
+          "who": "rafael",
+          "text": "A sessão vai começar. Se alguém perguntar por que estou tão nervoso, diga que é o café."
+        },
+        {
+          "who": "lia",
+          "text": "Você montou esse curta no quarto. Hoje ele vai ocupar uma tela inteira."
+        },
+        {
+          "who": "bianca",
+          "text": "Eu trouxe uma pessoa que seleciona filmes para a mostra. Sem prometer nada, certo?"
+        },
+        {
+          "who": "rafael",
+          "text": "Espera. Essa não é a versão que entregamos. Tiraram a fala final da Lia."
+        },
+        {
+          "who": "lia",
+          "text": "Sem a fala, parece que a personagem concorda com tudo que estava enfrentando."
+        },
+        {
+          "who": "augusto",
+          "text": "Sessões de festival têm problemas. Não façam uma cena antes de entendermos o que houve."
+        },
+        {
+          "who": "bianca",
+          "text": "O público está esperando a conversa com a equipe. Precisamos decidir como entrar."
+        }
+      ],
+      "choices": [
+        {
+          "text": "Explicar a mudança ao público.",
+          "note": "Autenticidade +2 · Bianca +1",
+          "after": [
+            {
+              "who": "lia",
+              "text": "Vocês viram um corte diferente. Queremos conversar sobre o filme, inclusive sobre essa ausência."
+            },
+            {
+              "who": "bianca",
+              "text": "Você transformou o constrangimento numa conversa. Vou ajudar a descobrir o que aconteceu."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "bianca",
+              "delta": 1
+            }
+          ]
+        },
+        {
+          "text": "Guardar os arquivos e investigar.",
+          "note": "Visão +2 · Rafael +1",
+          "after": [
+            {
+              "who": "lia",
+              "text": "Rafael, salve as duas versões e os horários de envio. Primeiro precisamos entender os fatos."
+            },
+            {
+              "who": "rafael",
+              "text": "O arquivo passou pelo servidor do estúdio. Vou pedir o histórico da entrega."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "rafael",
+              "delta": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "A capa da revista",
+      "place": "EDITORIAL EM IPANEMA",
+      "cost": 28,
+      "tag": "Nem todo nome cabe na legenda.",
+      "lines": [
+        {
+          "who": "helena",
+          "text": "A capa ficou linda. Agora precisamos conferir os créditos do vestido."
+        },
+        {
+          "who": "lia",
+          "text": "Está escrito apenas “produção Lumière”. Cadê o ateliê? Cadê o seu nome?"
+        },
+        {
+          "who": "augusto",
+          "text": "A revista comprou uma campanha completa. A marca assina a produção; é o formato combinado."
+        },
+        {
+          "who": "helena",
+          "text": "O combinado não pode tornar invisível quem trabalhou. Eu fiz o vestido, mas outras quatro pessoas também fizeram."
+        },
+        {
+          "who": "bianca",
+          "text": "No meu primeiro editorial, eu nem soube quem tinha costurado. Queria ter perguntado."
+        },
+        {
+          "who": "lia",
+          "text": "Esta capa pode me colocar em todos os lugares. Também pode levar outras pessoas comigo."
+        }
+      ],
+      "choices": [
+        {
+          "text": "Exigir os créditos completos.",
+          "note": "Autenticidade +2 · Helena +1",
+          "after": [
+            {
+              "who": "lia",
+              "text": "Minha aprovação depende de a equipe estar identificada. A imagem não está completa sem esses nomes."
+            },
+            {
+              "who": "helena",
+              "text": "Acabaram de enviar a nova legenda. Hoje o ateliê também saiu na capa."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "helena",
+              "delta": 1
+            }
+          ]
+        },
+        {
+          "text": "Criar um editorial dos bastidores.",
+          "note": "Visão +2 · Bianca +1",
+          "after": [
+            {
+              "who": "lia",
+              "text": "Vamos propor uma segunda matéria: as mãos que fizeram a capa. Quero fotografar cada etapa."
+            },
+            {
+              "who": "bianca",
+              "text": "Eu participo. E conheço duas figurinistas que nunca receberam uma entrevista."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "bianca",
+              "delta": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Rivais no set",
+      "place": "ESTÚDIO LUMIÈRE",
+      "cost": 32,
+      "tag": "Uma rivalidade rende manchetes.",
+      "lines": [
+        {
+          "who": "bianca",
+          "text": "A internet decidiu que eu pedi para cortarem sua cena. Você também acredita nisso?"
+        },
+        {
+          "who": "lia",
+          "text": "Eu acredito que alguém quer que a gente esteja ocupada demais brigando para fazer perguntas."
+        },
+        {
+          "who": "bianca",
+          "text": "A produção pediu que eu não aparecesse perto de você. Disseram que a tensão ajuda a divulgação."
+        },
+        {
+          "who": "rafael",
+          "text": "O nome dela não aparece no histórico de envio. O arquivo veio de uma conta de produção."
+        },
+        {
+          "who": "bianca",
+          "text": "Tenho mensagens sobre a campanha. Posso mostrar, mas não quero jogar pessoas da equipe numa exposição sem defesa."
+        },
+        {
+          "who": "lia",
+          "text": "Então vamos escolher os próximos passos juntas. A divulgação não precisa escrever nossa relação."
+        }
+      ],
+      "choices": [
+        {
+          "text": "Construir uma parceria com Bianca.",
+          "note": "Autenticidade +1 · Bianca +2",
+          "after": [
+            {
+              "who": "lia",
+              "text": "Antes de qualquer postagem, vamos organizar o que sabemos. Depois, você lê a próxima cena comigo?"
+            },
+            {
+              "who": "bianca",
+              "text": "Leio. Mas desta vez quero uma cópia com todas as páginas."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "bianca",
+              "delta": 2
+            }
+          ]
+        },
+        {
+          "text": "Propor uma entrevista conjunta.",
+          "note": "Visão +2 · Bianca +1",
+          "after": [
+            {
+              "who": "lia",
+              "text": "Vamos falar do nosso trabalho juntas. Os documentos ficam guardados até podermos verificá-los."
+            },
+            {
+              "who": "bianca",
+              "text": "Uma pauta que não seja “qual das duas vence”. Já seria uma estreia."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "bianca",
+              "delta": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "O próprio nome",
+      "place": "ATELIÊ STARLIGHT",
+      "cost": 36,
+      "tag": "Nasce uma produtora.",
+      "lines": [
+        {
+          "who": "rafael",
+          "text": "A mostra quer financiar um longa. Precisamos apresentar uma equipe e um plano."
+        },
+        {
+          "who": "helena",
+          "text": "O fundo do ateliê pode virar escritório. A máquina fica: figurino não vai costurar sozinho."
+        },
+        {
+          "who": "bianca",
+          "text": "Tenho uma lista de profissionais. Pessoas ótimas que cansaram de esperar um convite."
+        },
+        {
+          "who": "lia",
+          "text": "E se o nome fosse Starlight? A luz não vem de uma pessoa só."
+        },
+        {
+          "who": "augusto",
+          "text": "Abrir uma produtora é diferente de sonhar com uma. Posso trazer estrutura, se quiser conversar."
+        },
+        {
+          "who": "lia",
+          "text": "Quero uma casa onde as pessoas saibam o que estão construindo. Falta decidir por onde começar."
+        }
+      ],
+      "choices": [
+        {
+          "text": "Formar uma equipe de novos talentos.",
+          "note": "Autenticidade +2 · Helena +1",
+          "after": [
+            {
+              "who": "helena",
+              "text": "Então o primeiro anúncio vai ser uma chamada aberta. Talento também precisa de uma porta destrancada."
+            },
+            {
+              "who": "lia",
+              "text": "Starlight. Nosso nome acabou de ganhar gente."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "helena",
+              "delta": 1
+            }
+          ]
+        },
+        {
+          "text": "Desenvolver um primeiro filme autoral.",
+          "note": "Visão +2 · Rafael +1",
+          "after": [
+            {
+              "who": "rafael",
+              "text": "Uma história possível com os recursos que temos. Vou marcar a primeira sala de roteiro."
+            },
+            {
+              "who": "lia",
+              "text": "E todos os acordos por escrito, desde o começo. A gente já aprendeu por quê."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "rafael",
+              "delta": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Fora de contexto",
+      "place": "COBERTURA · FIM DE TARDE",
+      "cost": 40,
+      "tag": "Um vídeo incompleto vira notícia.",
+      "lines": [
+        {
+          "who": "bianca",
+          "text": "Publicaram uma cena de ensaio. Cortaram antes de você sair da personagem."
+        },
+        {
+          "who": "lia",
+          "text": "Estão usando a fala como se fosse uma opinião minha. O patrocinador pediu explicações."
+        },
+        {
+          "who": "helena",
+          "text": "Respira. Não precisa responder a cada comentário para provar quem você é."
+        },
+        {
+          "who": "rafael",
+          "text": "O vídeo original tem a claquete e a conversa depois da cena. Tenho os arquivos da câmera."
+        },
+        {
+          "who": "bianca",
+          "text": "E a cópia que publicaram tem a mesma marca da campanha do Lumière."
+        },
+        {
+          "who": "lia",
+          "text": "Se eu agir com pressa, posso machucar alguém que nem participou disso. Quero ser firme e justa."
+        }
+      ],
+      "choices": [
+        {
+          "text": "Publicar a cena completa com contexto.",
+          "note": "Autenticidade +2 · Rafael +1",
+          "after": [
+            {
+              "who": "lia",
+              "text": "É um ensaio de personagem. Aqui estão a abertura e o final, com autorização de quem aparece."
+            },
+            {
+              "who": "rafael",
+              "text": "A conversa está mudando. As pessoas finalmente estão vendo a cena inteira."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "rafael",
+              "delta": 1
+            }
+          ]
+        },
+        {
+          "text": "Organizar a correção com a equipe.",
+          "note": "Visão +2 · Bianca +1",
+          "after": [
+            {
+              "who": "lia",
+              "text": "Vamos enviar o material aos veículos e pedir a correção. O patrocinador recebe a mesma documentação."
+            },
+            {
+              "who": "bianca",
+              "text": "Já marcaram uma conversa com a equipe. Desta vez, ninguém vai falar por você."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "bianca",
+              "delta": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Depois do último take",
+      "place": "TERRAÇO NO RIO",
+      "cost": 44,
+      "tag": "O que acontece quando a câmera desliga?",
+      "lines": [
+        {
+          "who": "rafael",
+          "text": "Achei que você fosse embora depois da reunião. Trouxe dois cafés. Desta vez estão quentes."
+        },
+        {
+          "who": "lia",
+          "text": "Eu estava tentando lembrar quando tudo ficou tão complicado."
+        },
+        {
+          "who": "rafael",
+          "text": "Talvez quando paramos de querer só entrar em um filme e começamos a querer decidir como fazê-lo."
+        },
+        {
+          "who": "lia",
+          "text": "Você fica tão sério atrás da câmera. Aqui parece outra pessoa."
+        },
+        {
+          "who": "rafael",
+          "text": "Atrás dela eu sei onde colocar as mãos. Aqui, quando você olha para mim, ainda estou aprendendo."
+        },
+        {
+          "who": "lia",
+          "text": "Amanhã temos uma conversa difícil com Augusto. Hoje, pela primeira vez na semana, não precisamos correr."
+        }
+      ],
+      "choices": [
+        {
+          "text": "Quero conhecer você fora do set.",
+          "note": "Vínculo afetivo · Rafael +2",
+          "after": [
+            {
+              "who": "rafael",
+              "text": "Então amanhã, depois da reunião, sem câmera, sem roteiro. Um jantar?"
+            },
+            {
+              "who": "lia",
+              "text": "Um jantar. E nada de chamar a conta de orçamento de produção."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "rafael",
+              "delta": 2
+            }
+          ]
+        },
+        {
+          "text": "Nossa amizade é muito importante.",
+          "note": "Confiança profissional · Rafael +2",
+          "after": [
+            {
+              "who": "rafael",
+              "text": "Para mim também. Pode contar comigo, sem outra expectativa escondida."
+            },
+            {
+              "who": "lia",
+              "text": "É bom saber que existe um lugar onde posso ser clara. Obrigada por esse lugar."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "rafael",
+              "delta": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "O corte final",
+      "place": "SALA DE MONTAGEM",
+      "cost": 48,
+      "tag": "A conversa que não pode ser editada.",
+      "lines": [
+        {
+          "who": "augusto",
+          "text": "Recebi o relatório que vocês prepararam. Eu autorizei mudanças na campanha. Não calculei o que isso faria com vocês."
+        },
+        {
+          "who": "lia",
+          "text": "O corte do festival mudou o sentido da personagem. A rivalidade mudou a forma como trataram Bianca."
+        },
+        {
+          "who": "bianca",
+          "text": "E o vídeo do ensaio atingiu pessoas que nem tinham contrato com você. Não é só uma campanha que saiu do controle."
+        },
+        {
+          "who": "augusto",
+          "text": "A cópia saiu de uma agência contratada. Eu respondo por essa contratação. Quero reparar os danos."
+        },
+        {
+          "who": "helena",
+          "text": "Então comece pelos créditos, pelas correções e pelo direito de cada pessoa decidir sobre sua imagem."
+        },
+        {
+          "who": "lia",
+          "text": "Nenhum acordo vai apagar o que aconteceu. Mas ele pode determinar o que acontece daqui para a frente."
+        }
+      ],
+      "choices": [
+        {
+          "text": "Cobrar uma correção pública documentada.",
+          "note": "Autenticidade +2 · Bianca +1",
+          "after": [
+            {
+              "who": "augusto",
+              "text": "Vou reconhecer as alterações e publicar as correções com a equipe. Sem transformar isso em uma nova campanha."
+            },
+            {
+              "who": "lia",
+              "text": "As pessoas atingidas precisam ser ouvidas. A correção começa com elas."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "bianca",
+              "delta": 1
+            }
+          ]
+        },
+        {
+          "text": "Exigir reparação e regras de aprovação.",
+          "note": "Visão +2 · Helena +1",
+          "after": [
+            {
+              "who": "lia",
+              "text": "Créditos completos, pagamento pelo uso do trabalho e aprovação das pessoas envolvidas antes de novas publicações."
+            },
+            {
+              "who": "helena",
+              "text": "Tudo registrado, com tempo para cada pessoa avaliar. Esse é um começo de reparação."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "helena",
+              "delta": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Nossa própria luz",
+      "place": "ESTREIA STARLIGHT",
+      "cost": 52,
+      "tag": "A primeira temporada chega à sua estreia.",
+      "lines": [
+        {
+          "who": "helena",
+          "text": "O vestido está pronto. A equipe também. Falta alguém parar de espiar a plateia pela cortina."
+        },
+        {
+          "who": "lia",
+          "text": "Tem gente do ateliê, do nosso primeiro teste... Eu queria guardar cada rosto."
+        },
+        {
+          "who": "bianca",
+          "text": "Hoje eu dei três entrevistas. Nenhuma perguntou qual de nós estava com inveja. Progresso."
+        },
+        {
+          "who": "rafael",
+          "text": "A cópia foi conferida por toda a equipe. Todas as falas estão lá. Todos os nomes também."
+        },
+        {
+          "who": "augusto",
+          "text": "Vim como convidado. Desejo uma boa estreia para vocês."
+        },
+        {
+          "who": "lia",
+          "text": "Eu passei tanto tempo tentando caber na história dos outros. Agora sei que posso construir uma com as pessoas que escolhi."
+        },
+        {
+          "who": "helena",
+          "text": "Chamaram seu nome. Como você quer abrir esta noite?"
+        }
+      ],
+      "choices": [
+        {
+          "text": "Dedicar a estreia a quem abriu caminho.",
+          "note": "Final: uma constelação",
+          "after": [
+            {
+              "who": "lia",
+              "text": "Este filme tem muitos nomes antes e depois do meu. Obrigada por transformarem uma chance em um lugar para todos nós."
+            },
+            {
+              "who": "helena",
+              "text": "As luzes da sala diminuem. Na tela, aparece uma palavra: Starlight."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "helena",
+              "delta": 1
+            },
+            {
+              "who": "bianca",
+              "delta": 1
+            }
+          ]
+        },
+        {
+          "text": "Anunciar a próxima história do Starlight.",
+          "note": "Final: a próxima cena",
+          "after": [
+            {
+              "who": "lia",
+              "text": "Hoje estreia nosso primeiro filme. Amanhã abrimos uma chamada para a próxima história. Há espaço para quem ainda está esperando sua chance."
+            },
+            {
+              "who": "rafael",
+              "text": "As luzes da sala diminuem. A primeira cena começa. Desta vez, ninguém cortou o final."
+            }
+          ],
+          "bonds": [
+            {
+              "who": "rafael",
+              "delta": 1
+            },
+            {
+              "who": "bianca",
+              "delta": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
