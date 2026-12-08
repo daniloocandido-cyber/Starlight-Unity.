@@ -226,6 +226,7 @@ namespace StarlightUnity
         }
 
         public void SelectLook(int index) { if(Avatar!=null)Avatar.SelectLook(index); }
+        public void SetHairColor(int style) { if(Avatar!=null)Avatar.SetHairColor(style); }
         public string LookStatus { get { return Avatar!=null?Avatar.Status:"Preparando provador"; } }
     }
 }
