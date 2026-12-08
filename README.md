@@ -1,23 +1,13 @@
-# Starlight — Aurora / reboot
+# Starlight Native
+Android C++17 / NDK / OpenGL ES 3.0. No Unity, Gradle, Java/Kotlin gameplay, WebView, or online asset downloads. Uses Android's built-in NativeActivity. This private test build has its own application ID and save data.
 
-Base nova, em Unity 6000.3.0f1, Android em retrato.
+## Included
+- Portrait-oriented, fully interactive fashion atelier menu using original Starlight illustration.
+- Native gradient and texture renderer, custom icon artwork, Portuguese type, touch and drag input.
+- 7x8 merge board, seven levels, generator, locked cells, progression, energy regeneration, orders, local saves.
+- Interactive real-time 3D ray-marched accessory preview (perfume, ring, bag), purchase and rotation.
+- First story chapter with a single-use reward.
 
-## Escopo desta entrega
+The main heroine is a 2D illustration from the prior Starlight repository, not a fully rigged 3D character. Accessory visualization is genuine real-time 3D SDF shading. The graphical direction uses original assets and the genre references only. No Hollywood Merge source or artwork is included.
 
-- Menu principal nativo com arte incorporada, composição vertical e área segura.
-- Interface interativa, ícones próprios sombreados e navegação.
-- Tabuleiro merge 7×8, combinação e movimentação de peças, energia, pedidos e recompensas.
-- Primeiro diálogo da história e uma coleção ilustrada com favorito.
-- Novo armazenamento local, independente do protótipo anterior.
-- Sem glTFast, importação dinâmica de modelos, pacotes gráficos externos ou manipulação de shaders.
-- Nenhum arquivo do Hollywood Merge foi utilizado. Os prints orientam apenas o tipo de experiência.
-
-## Limites e origem da arte
-
-A imagem original de Lia já pertencente ao Starlight foi preservada exclusivamente como arte de apresentação, sob o novo caminho Art/LiaAurora. O menu é ilustrado (2D com aparência de render 3D), não uma personagem 3D animável. Os modelos, os scripts e os cenários procedurais anteriores não foram mantidos. Uma nova personagem 3D rigada e roupas intercambiáveis exigem uma etapa própria de produção de assets.
-
-O repositório antigo fica preservado no ramo archive/pre-reboot-2026-12-08, fora da versão principal, para permitir reversão. A configuração externa do Unity Cloud permanece; a assinatura Android e o identificador existentes são mantidos.
-
-## Build
-
-Unity Cloud usa o hook StarlightSetup.PrepareScene. O APK deve ser validado no Android antes de afirmar que está funcionando. Não há captura real nem teste visual nesta entrega de código.
+The GitHub Actions workflow builds arm64-v8a, armeabi-v7a and x86_64 APK, runs native game-state tests, verifies ZIP alignment and the development signature. The cached debug keystore is private test-only; cache loss may require uninstall/reinstall. It is not a production signing setup. Actual launch and visual quality must be tested on device; build success is not a visual test.

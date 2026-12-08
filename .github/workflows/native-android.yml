@@ -1,0 +1,76 @@
+name: Starlight C++ Android
+on:
+  push:
+    branches: [native-cpp]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test native gameplay logic
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -pedantic tests/logic.cpp -o /tmp/studio-tests
+          /tmp/studio-tests
+      - name: Generate original game artwork and font atlases
+        run: |
+          python3 -m venv /tmp/starlight-art
+          /tmp/starlight-art/bin/pip install --quiet Pillow==11.3.0
+          /tmp/starlight-art/bin/python tools/art.py
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/starlight-debug.jks
+          key: starlight-private-test-keystore-v1
+      - name: Compile C++ and sign native APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          NDK="$(find "$SDK/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          BT="$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          PLATFORM="$SDK/platforms/android-35/android.jar"
+          if [ ! -f "$PLATFORM" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' || true
+          fi
+          test -f "$PLATFORM"
+          TOOL="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          GLUE="$NDK/sources/android/native_app_glue"
+          mkdir -p build/lib/arm64-v8a build/lib/armeabi-v7a build/lib/x86_64 out "$HOME/.android"
+          echo "NDK=$NDK; build-tools=$BT"
+          for pair in 'arm64-v8a aarch64-linux-android26' 'armeabi-v7a armv7a-linux-androideabi26' 'x86_64 x86_64-linux-android26'; do
+            read -r abi target <<< "$pair"
+            "$TOOL/$target-clang" -O2 -fPIC -I"$GLUE" -c "$GLUE/android_native_app_glue.c" -o "build/glue-$abi.o"
+            "$TOOL/$target-clang++" -std=c++17 -O2 -fPIC -fvisibility=hidden -I"$GLUE" \
+              -shared -static-libstdc++ -Wl,-z,max-page-size=16384 -Wl,--no-undefined \
+              -Wl,-u,ANativeActivity_onCreate src/main.cpp "build/glue-$abi.o" \
+              -landroid -llog -lEGL -lGLESv3 -o "build/lib/$abi/libstarlight.so"
+            "$TOOL/llvm-strip" --strip-unneeded "build/lib/$abi/libstarlight.so"
+            "$TOOL/llvm-nm" -D "build/lib/$abi/libstarlight.so" | grep ANativeActivity_onCreate
+          done
+          "$BT/aapt2" compile --dir res -o build/res.zip
+          "$BT/aapt2" link -I "$PLATFORM" --manifest AndroidManifest.xml -A generated -o build/unsigned.apk build/res.zip
+          (cd build && zip -q -0 -r unsigned.apk lib)
+          "$BT/zipalign" -P 16 -f 4 build/unsigned.apk build/aligned.apk
+          if [ ! -f "$HOME/.android/starlight-debug.jks" ]; then
+            keytool -genkeypair -noprompt -keystore "$HOME/.android/starlight-debug.jks" \
+              -storepass android -keypass android -alias starlight-test -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname 'CN=Starlight Development,O=Private Test,C=BR'
+          fi
+          "$BT/apksigner" sign --ks "$HOME/.android/starlight-debug.jks" --ks-key-alias starlight-test \
+            --ks-pass pass:android --key-pass pass:android --out out/Starlight-Native-v1.apk build/aligned.apk
+          "$BT/apksigner" verify --verbose out/Starlight-Native-v1.apk
+          "$BT/zipalign" -c -P 16 4 out/Starlight-Native-v1.apk
+          "$BT/aapt" dump badging out/Starlight-Native-v1.apk | head -25
+          unzip -tq out/Starlight-Native-v1.apk
+          sha256sum out/Starlight-Native-v1.apk
+          ls -lh out/Starlight-Native-v1.apk
+      - name: Publish signed private test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Starlight-Native-APK
+          path: out/Starlight-Native-v1.apk
+          if-no-files-found: error
+          retention-days: 14
