@@ -162,6 +162,7 @@ namespace StarlightUnity
             section = next;
             SetRoom(location);
             if(next == Section.Maya) SetRoom(2);
+            if(next == Section.Wardrobe) stageCamera.backgroundColor = new Color(.28f,.18f,.25f);
         }
         public void Animate(float delta)
         {
@@ -170,9 +171,21 @@ namespace StarlightUnity
             if(rightSpot != null) rightSpot.transform.rotation = Quaternion.LookRotation(new Vector3(Mathf.Cos(clock*.42f)*1.8f,1f,-1f).normalized);
             if(cameraAnchor != null)
             {
-                float orbit = section == Section.Maya ? .9f : .30f;
-                cameraAnchor.position = new Vector3(Mathf.Sin(clock*.12f)*orbit,3.75f,-12.8f);
-                cameraAnchor.LookAt(new Vector3(0,2.2f,2.5f));
+                if(section == Section.Wardrobe)
+                {
+                    // Dedicated portrait composition: the dressing room and full-body avatar,
+                    // not the city, fill the upper two thirds of the phone screen.
+                    cameraAnchor.position = new Vector3(100f + Mathf.Sin(clock*.17f)*.08f,2.45f,-6.5f);
+                    cameraAnchor.LookAt(new Vector3(100f,1.48f,1.05f));
+                    stageCamera.fieldOfView = 40f;
+                }
+                else
+                {
+                    float orbit = section == Section.Maya ? .9f : .30f;
+                    cameraAnchor.position = new Vector3(Mathf.Sin(clock*.12f)*orbit,3.75f,-12.8f);
+                    cameraAnchor.LookAt(new Vector3(0,2.2f,2.5f));
+                    stageCamera.fieldOfView = 47f;
+                }
             }
         }
     }
