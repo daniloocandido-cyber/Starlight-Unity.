@@ -7,6 +7,9 @@ namespace StarlightUnity
     public sealed class StageWorld : MonoBehaviour
     {
         private readonly List<Renderer> glowPieces = new List<Renderer>();
+        private readonly List<Transform> cityProps = new List<Transform>();
+        private Material windowMat;
+        private Material skylineMat;
         private Camera stageCamera;
         private Light leftSpot;
         private Light rightSpot;
@@ -28,13 +31,13 @@ namespace StarlightUnity
             var camGo = new GameObject("Starlight Camera");
             camGo.transform.SetParent(transform);
             cameraAnchor = camGo.transform;
-            cameraAnchor.position = new Vector3(0f, 4.25f, -10.9f);
-            cameraAnchor.LookAt(new Vector3(0f,1.6f,0f));
+            cameraAnchor.position = new Vector3(0f, 3.75f, -12.8f);
+            cameraAnchor.LookAt(new Vector3(0f,2.2f,2.5f));
             stageCamera = camGo.AddComponent<Camera>();
             stageCamera.tag = "MainCamera";
             stageCamera.clearFlags = CameraClearFlags.SolidColor;
             stageCamera.backgroundColor = new Color(.065f,.045f,.105f);
-            stageCamera.fieldOfView = 39f;
+            stageCamera.fieldOfView = 47f;
             stageCamera.nearClipPlane = .08f;
             stageCamera.farClipPlane = 100f;
             var sun = new GameObject("Ambient Key").AddComponent<Light>();
@@ -43,25 +46,67 @@ namespace StarlightUnity
             sun.transform.rotation = Quaternion.Euler(45, 12, 0);
             RenderSettings.ambientLight = new Color(.37f,.29f,.47f);
 
-            darkMat = MakeMaterial(new Color(.08f,.065f,.125f), 0f);
+            darkMat = MakeMaterial(new Color(.055f,.055f,.10f), 0f);
+            skylineMat = MakeMaterial(new Color(.085f,.11f,.21f), .20f);
+            windowMat = MakeMaterial(new Color(1f,.79f,.52f), .14f);
             floorMat = MakeMaterial(new Color(.18f,.12f,.25f), 0f);
             accentMat = MakeMaterial(themes[0], .25f);
             Primitive("Floor", PrimitiveType.Cube, new Vector3(0,-.17f,0), new Vector3(24,.35f,24), darkMat);
-            Primitive("Catwalk", PrimitiveType.Cube, new Vector3(0,.06f,-1.0f), new Vector3(4.1f,.20f,12f), floorMat);
+            Primitive("Fashion boulevard", PrimitiveType.Cube, new Vector3(0,.035f,-1.0f), new Vector3(4.1f,.07f,12f), floorMat);
             Primitive("Runway gold edge - left", PrimitiveType.Cube, new Vector3(-2.06f,.20f,-1f), new Vector3(.07f,.06f,12f), MakeMaterial(new Color(.94f,.63f,.28f),.7f));
             Primitive("Runway gold edge - right", PrimitiveType.Cube, new Vector3(2.06f,.20f,-1f), new Vector3(.07f,.06f,12f), MakeMaterial(new Color(.94f,.63f,.28f),.7f));
             Primitive("Stage", PrimitiveType.Cylinder, new Vector3(0,.20f,4f), new Vector3(3.5f,.15f,3.5f), accentMat);
-            for(int i = 0; i < 4; i++)
+            // Boutique storefronts, varied building volumes, lit windows, awnings and a skyline
+            // replace the prototype's repeating neon bars. All geometry is native Unity.
+            var facade = MakeMaterial(new Color(.19f,.14f,.25f),.15f);
+            var facadeAlt = MakeMaterial(new Color(.24f,.17f,.27f),.14f);
+            var glass = MakeMaterial(new Color(.12f,.22f,.30f),.56f);
+            var canopy = MakeMaterial(new Color(.55f,.18f,.37f),.11f);
+            var trim = MakeMaterial(new Color(.82f,.58f,.34f),.62f);
+            for(int side=-1;side<=1;side+=2)
             {
-                float z = -3.9f + i*2.2f;
-                Primitive("Show post L " + i, PrimitiveType.Cube,new Vector3(-3.1f,1.55f,z),new Vector3(.14f,3.1f,.14f),accentMat);
-                Primitive("Show post R " + i, PrimitiveType.Cube,new Vector3(3.1f,1.55f,z),new Vector3(.14f,3.1f,.14f),accentMat);
-                Primitive("Show arch " + i, PrimitiveType.Cube,new Vector3(0,3.1f,z),new Vector3(6.3f,.14f,.14f),accentMat);
+                for(int i=0;i<4;i++)
+                {
+                    float z = -3.5f+i*3.2f;
+                    float x = side*(5.25f+(i%2)*.5f);
+                    float height = 5.5f+(i%3)*1.8f;
+                    Primitive("Fashion house "+side+"-"+i,PrimitiveType.Cube,new Vector3(x,height*.5f-.1f,z),
+                        new Vector3(3.4f,height,2.85f),i%2==0?facade:facadeAlt);
+                    for(int floor=1;floor<4;floor++)
+                    for(int col=0;col<2;col++)
+                    {
+                        float wx=x+side*1.73f;
+                        float wy=.9f+floor*1.20f;
+                        float wz=z-.70f+col*1.40f;
+                        Primitive("Lit boutique window",PrimitiveType.Cube,new Vector3(wx,wy,wz),
+                            new Vector3(.035f,.63f,.85f),floor%2==0?windowMat:glass);
+                    }
+                    Primitive("Marquee canopy",PrimitiveType.Cube,new Vector3(x-side*.85f,2.4f,z),
+                        new Vector3(1.8f,.14f,2.65f),canopy);
+                    Primitive("Storefront gold trim",PrimitiveType.Cube,new Vector3(x-side*1.73f,3.08f,z),
+                        new Vector3(.09f,.08f,2.75f),trim);
+                    Primitive("Boutique glass",PrimitiveType.Cube,new Vector3(x-side*1.73f,1.08f,z),
+                        new Vector3(.045f,1.65f,1.90f),glass);
+                }
             }
             for(int i=0;i<9;i++)
             {
-                float x = -4.8f + i*1.2f;
-                Primitive("Light wall " + i, PrimitiveType.Cube,new Vector3(x,2.9f,7.5f),new Vector3(.20f,4.7f,.20f),accentMat);
+                float x=-14f+i*3.4f;
+                float high=7.5f+(i%4)*1.75f;
+                Primitive("Distant skyline "+i,PrimitiveType.Cube,new Vector3(x,high*.5f,15f),
+                    new Vector3(3.0f,high,2.3f),skylineMat);
+            }
+            // Hanging street lamps emphasize depth and distinguish the districts.
+            for(int i=0;i<4;i++)
+            {
+                float z=-4f+i*3.0f;
+                for(int side=-1;side<=1;side+=2)
+                {
+                    Primitive("Street lamp pole",PrimitiveType.Cylinder,new Vector3(side*2.72f,1.8f,z),
+                        new Vector3(.055f,1.8f,.055f),darkMat);
+                    Primitive("Street lamp head",PrimitiveType.Sphere,new Vector3(side*2.72f,3.75f,z),
+                        new Vector3(.38f,.25f,.38f),windowMat);
+                }
             }
             PerformerAnchor = new GameObject("PerformerAnchor (Maya)").transform;
             PerformerAnchor.SetParent(transform);
@@ -126,8 +171,8 @@ namespace StarlightUnity
             if(cameraAnchor != null)
             {
                 float orbit = section == Section.Maya ? .9f : .30f;
-                cameraAnchor.position = new Vector3(Mathf.Sin(clock*.19f)*orbit,4.25f,-10.9f);
-                cameraAnchor.LookAt(new Vector3(0,1.6f,0));
+                cameraAnchor.position = new Vector3(Mathf.Sin(clock*.12f)*orbit,3.75f,-12.8f);
+                cameraAnchor.LookAt(new Vector3(0,2.2f,2.5f));
             }
         }
     }
