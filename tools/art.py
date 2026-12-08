@@ -1,5 +1,5 @@
 """Original icon and font asset generation; used only during the build."""
-from PIL import Image,ImageDraw,ImageFilter,ImageFont,ImageOps
+from PIL import Image,ImageDraw,ImageFilter,ImageFont,ImageOps,ImageChops
 import os,struct,math
 from pathlib import Path
 OUT=Path('generated')
@@ -9,7 +9,8 @@ def raw(name,im):
     (OUT/(name+'.rgba')).write_bytes(struct.pack('<II',*im.size)+im.tobytes())
 def rgb(c):
     return tuple(bytes.fromhex(c.lstrip('#')))
-S=3; N=144; P=N*S
+# Keep the 144-unit drawing grid; render at 4x and export sharper textures.
+S=4; N=192; P=144*S
 def make_icon(name):
     im=Image.new('RGBA',(P,P))
     def coords(box): return tuple(round(v*S) for v in box)
@@ -23,7 +24,9 @@ def make_icon(name):
         z=Image.new('L',(P,P));z.paste(m,(round(dx*S),round(dy*S)));z=z.filter(ImageFilter.GaussianBlur(blur*S))
         z=z.point(lambda q:q*a//255);c=Image.new('RGBA',(P,P),(62,32,44,0));c.putalpha(z);im.alpha_composite(c)
     def paint(m,hi,lo,edge=None,depth=False):
-        if depth:shadow(m,4,0,5,104)
+        if depth:
+            shadow(m,7,0,8,62)
+            shadow(m,3,1,4,115)
         box=m.getbbox()
         if box is None:return
         a,b=rgb(hi),rgb(lo);g=Image.new('RGBA',(P,P))
@@ -33,9 +36,18 @@ def make_icon(name):
             q=tuple(int(a[i]*(1-t)+b[i]*t) for i in range(3))
             d.line((box[0],y,box[2],y),fill=(*q,255))
         if edge:
-            outline=Image.new('RGBA',(P,P),(*rgb(edge),0));outline.putalpha(m.filter(ImageFilter.MaxFilter(7)))
+            outline=Image.new('RGBA',(P,P),(*rgb(edge),0));outline.putalpha(m.filter(ImageFilter.MaxFilter(2*S+1)))
             im.alpha_composite(outline)
         g.putalpha(m);im.alpha_composite(g)
+        # Simulated directional bevel on each painted volume, with a soft rim light
+        # and an occlusion edge. The icons are 2D render assets, not 3D meshes.
+        soft=m.filter(ImageFilter.GaussianBlur(1.5*S))
+        shifted=ImageChops.offset(soft,2*S,2*S)
+        lit=ImageChops.multiply(ImageChops.subtract(soft,shifted),m).point(lambda q:min(255,int(q*.82)))
+        dark=ImageChops.multiply(ImageChops.subtract(shifted,soft),m).point(lambda q:min(255,int(q*.70)))
+        highlight=Image.new('RGBA',(P,P),(255,249,220,0));highlight.putalpha(lit)
+        shade=Image.new('RGBA',(P,P),(48,21,39,0));shade.putalpha(dark)
+        im.alpha_composite(shade);im.alpha_composite(highlight)
     def e(box,hi,lo,edge=None,depth=False):paint(mask('ellipse',box),hi,lo,edge,depth)
     def r(box,rad,hi,lo,edge=None,depth=False):paint(mask('round',box,r=rad),hi,lo,edge,depth)
     def poly(pts,hi,lo,edge=None,depth=False):paint(mask('poly',pts=pts),hi,lo,edge,depth)
@@ -170,5 +182,5 @@ for name,fontpath in [('font','/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.
         d.text(((i%16)*cw+3,(i//16)*ch+69),c,font=font,fill=(255,255,255,255),anchor='ls')
     raw(name,img); (OUT/(name+'.metrics')).write_bytes(struct.pack('<256f',*adv))
 Path('res/drawable').mkdir(parents=True,exist_ok=True)
-logo=Image.new('RGBA',(144,144),(70,29,53,255));logo.alpha_composite(make_icon('star'));logo.save('res/drawable/app_icon.png')
+logo=Image.new('RGBA',(144,144),(70,29,53,255));logo.alpha_composite(make_icon('star').resize((144,144),Image.Resampling.LANCZOS));logo.save('res/drawable/app_icon.png')
 print('Generated',len(list(OUT.iterdir())),'assets')

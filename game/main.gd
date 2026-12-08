@@ -1,9 +1,9 @@
 extends Control
 const Showroom=preload("res://showroom.gd")
-const INK=Color("#49283a")
-const WINE=Color("#823d5d")
-const CREAM=Color("#fff6e9")
-const GOLD=Color("#e7b970")
+const INK=Color("#392332")
+const WINE=Color("#773454")
+const CREAM=Color("#fff7eb")
+const GOLD=Color("#edc682")
 const ITEM_NAMES=["","Carretel","Tecido","Laço","Kit de costura","Perfume","Bolsa","Vestido"]
 const ICONS=["","spool","fabric","bow","kit","perfume","bag","dress"]
 const LOOK_NAMES=["Perfume Aurora","Anel de cristal","Bolsa Rubi"]
@@ -118,6 +118,25 @@ func style(bg: Color,border: Color=Color.TRANSPARENT,radius=20,shadow=false) -> 
         s.shadow_offset=Vector2(0,5)
     return s
 
+# A raised, gold-edged surface with a deeper lower lip.
+func button_surface(bg: Color, edge: Color, raised: bool) -> StyleBoxFlat:
+    var s=style(bg,edge,18,raised)
+    s.border_width_top=2
+    s.border_width_bottom=5 if raised else 2
+    if raised:
+        s.shadow_color=Color(0.12,0.035,0.09,0.48)
+        s.shadow_size=8
+        s.shadow_offset=Vector2(0,6)
+    return s
+
+func skin_button(b: Button, primary: bool):
+    var bg=Color("#f4cc82") if primary else Color("#66304f")
+    var edge=Color("#fff0bd") if primary else Color("#bb7896")
+    b.add_theme_stylebox_override("normal",button_surface(bg,edge,true))
+    b.add_theme_stylebox_override("hover",button_surface(bg.lightened(0.09),edge.lightened(0.1),true))
+    b.add_theme_stylebox_override("pressed",button_surface(bg.darkened(0.12),edge,false))
+    b.set_meta("primary",primary)
+
 func place(n: Control,parent: Node,r: Rect2) -> Control:
     parent.add_child(n)
     n.position=r.position
@@ -168,22 +187,27 @@ func fade(parent: Node,r: Rect2,a: Color,b: Color):
 
 func press_animation(b: Control,pressed: bool):
     if not is_instance_valid(b):return
+    if b.has_meta("press_tween"):
+        var previous=b.get_meta("press_tween")
+        if previous is Tween and previous.is_valid():previous.kill()
     var t=b.create_tween()
-    t.tween_property(b,"scale",Vector2.ONE*(0.96 if pressed else 1.0),0.09 if pressed else 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+    b.set_meta("press_tween",t)
+    t.tween_property(b,"scale",Vector2.ONE*(0.94 if pressed else 1.0),0.08 if pressed else 0.23).set_trans(Tween.TRANS_QUAD if pressed else Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func button(parent: Node,r: Rect2,txt: String,icon: String,act: Callable,primary=false,compact=false) -> Button:
     var b=Button.new()
     b.focus_mode=Control.FOCUS_NONE
-    var bg=Color("#f6c778") if primary else WINE
     var fg=INK if primary else CREAM
-    b.add_theme_stylebox_override("normal",style(bg,Color("#f8e2a9"),17,true))
-    b.add_theme_stylebox_override("hover",style(bg.lightened(0.08),Color("#fff0c3"),17,true))
-    b.add_theme_stylebox_override("pressed",style(bg.darkened(0.10),GOLD,17))
+    skin_button(b,primary)
     place(b,parent,r)
     b.pivot_offset=r.size/2
+    # Soft inset sheen and a fine highlight, beneath the icon and text.
+    panel(b,Rect2(5,4,r.size.x-10,maxf(8,r.size.y*0.39)),Color(1,1,1,0.085),Color.TRANSPARENT,13)
+    panel(b,Rect2(15,5,r.size.x-30,2),Color(1,1,1,0.28),Color.TRANSPARENT,1)
     if compact:
-        pic(b,icon,Rect2(r.size.x*0.19,5,r.size.x*0.62,r.size.y*0.62))
-        label(b,txt,Rect2(1,r.size.y*0.64,r.size.x-2,r.size.y*0.32),19,fg,HORIZONTAL_ALIGNMENT_CENTER,true)
+        var icon_size=minf(r.size.x*0.60,r.size.y*0.67)
+        pic(b,icon,Rect2((r.size.x-icon_size)/2,2,icon_size,icon_size))
+        label(b,txt,Rect2(1,r.size.y*0.66,r.size.x-2,r.size.y*0.29),19,fg,HORIZONTAL_ALIGNMENT_CENTER,true)
     elif icon!="":
         pic(b,icon,Rect2(7,5,r.size.y-10,r.size.y-10))
         label(b,txt,Rect2(r.size.y,0,r.size.x-r.size.y-7,r.size.y),25,fg,HORIZONTAL_ALIGNMENT_CENTER,true)
@@ -249,27 +273,42 @@ func background(hero=false):
         fade(scene,Rect2(0,0,720,h),Color(0.25,0.10,0.20,0.60),Color(0.18,0.07,0.12,0.88))
 
 func header():
-    var top=panel(scene,Rect2(14,12,692,138),Color(0.24,0.08,0.18,0.95),Color("#dbb477"),24,true)
-    pic(top,"hero_head",Rect2(14,9,77,77))
-    label(top,"STARLIGHT",Rect2(102,3,410,42),34,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
-    label(top,"ATELIÊ AURORA",Rect2(105,46,400,28),16,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
-    label(top,"NÍVEL "+str(1+floori(core.deliveries()/3.0)),Rect2(515,8,154,53),19,CREAM,HORIZONTAL_ALIGNMENT_RIGHT,true)
+    var top=panel(scene,Rect2(14,12,692,138),Color("#32182d"),Color("#d1a96b"),24,true)
+    panel(top,Rect2(7,6,678,124),Color.TRANSPARENT,Color("#75485e"),19)
+    panel(top,Rect2(13,8,80,80),GOLD,Color("#ffebbc"),40,true)
+    pic(top,"hero_head",Rect2(17,12,72,72))
+    label(top,"STARLIGHT",Rect2(106,3,386,44),35,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
+    label(top,"A T E L I Ê   A U R O R A",Rect2(108,46,382,26),16,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
+    var level=1+floori(core.deliveries()/3.0)
+    label(top,"NÍVEL "+str(level),Rect2(505,9,165,28),19,CREAM,HORIZONTAL_ALIGNMENT_RIGHT,true)
+    var progress=panel(top,Rect2(524,48,145,9),Color("#62354c"),Color.TRANSPARENT,4)
+    var filled=145.0*float(core.deliveries()%3)/3.0
+    if filled>0:panel(progress,Rect2(0,0,filled,9),GOLD,Color.TRANSPARENT,4)
     var values=[core.energy(),core.coins(),core.stars()]
     var names=["energy","coin","star"]
     for i in range(3):
-        var m=panel(top,Rect2(12+i*224,89,218,39),CREAM,Color("#f0cc8e"),18)
-        pic(m,names[i],Rect2(3,-5,48,48))
-        metrics.append(label(m,str(values[i]),Rect2(53,0,151,39),24,INK,HORIZONTAL_ALIGNMENT_CENTER,true))
+        var m=panel(top,Rect2(12+i*224,92,218,36),Color("#502a43"),Color("#a47772"),18)
+        panel(m,Rect2(5,3,208,14),Color(1,1,1,0.05),Color.TRANSPARENT,7)
+        pic(m,names[i],Rect2(4,-8,51,51))
+        var number=label(m,str(values[i]),Rect2(57,0,149,36),24,CREAM,HORIZONTAL_ALIGNMENT_CENTER,true)
+        number.pivot_offset=number.size/2
+        metrics.append(number)
 
 func refresh_header():
     if metrics.size()!=3:return
-    metrics[0].text=str(core.energy())
-    metrics[1].text=str(core.coins())
-    metrics[2].text=str(core.stars())
+    var values=[core.energy(),core.coins(),core.stars()]
+    for i in range(3):
+        var n=metrics[i]
+        if n.text==str(values[i]):continue
+        n.text=str(values[i])
+        n.scale=Vector2.ONE*1.17
+        var t=n.create_tween()
+        t.tween_property(n,"scale",Vector2.ONE,0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func navigation():
     var y=h-109
-    var dock=panel(scene,Rect2(10,y,700,100),Color("#422037"),GOLD,25,true)
+    var dock=panel(scene,Rect2(10,y,700,100),Color("#2c1527"),Color("#b58a66"),25,true)
+    panel(dock,Rect2(8,5,684,89),Color.TRANSPARENT,Color("#70435b"),19)
     var tabs=["home","merge","looks","story"]
     var arts=["home","orders","dress","book"]
     var labels=["Início","Merge","Moda","História"]
@@ -279,18 +318,20 @@ func navigation():
 
 func home():
     background(true)
-    var tag=panel(scene,Rect2(22,174,204,52),Color(0.25,0.09,0.18,0.88),GOLD,15,true)
-    label(tag,"COLEÇÃO 01",Rect2(5,0,194,52),22,GOLD,HORIZONTAL_ALIGNMENT_CENTER,true)
-    var y=h*0.30
-    button(scene,Rect2(17,y,104,110),"História","book",func():navigate("story"),false,true)
-    button(scene,Rect2(599,y+105,104,110),"Moda","dress",func():navigate("looks"),false,true)
+    var tag=panel(scene,Rect2(22,174,240,54),Color(0.15,0.05,0.12,0.91),GOLD,18,true)
+    pic(tag,"star",Rect2(9,6,42,42))
+    label(tag,"COLEÇÃO 01",Rect2(52,0,180,54),21,GOLD,HORIZONTAL_ALIGNMENT_CENTER,true)
     for i in range(9):
         var p=pic(scene,"glow",Rect2(45+((i*151)%620),240+((i*173)%int(maxf(220,h-660))),16+i%3*7,16+i%3*7))
         p.modulate.a=0.35
         ambient_nodes.append(p)
-    label(scene,"Lia Moraes",Rect2(28,h-345,660,68),44,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
-    label(scene,"A primeira coleção começa aqui.",Rect2(30,h-285,660,38),23,GOLD)
-    var order=panel(scene,Rect2(20,h-237,680,115),CREAM,Color("#e2b879"),21,true)
+    panel(scene,Rect2(30,h-357,70,3),GOLD,Color.TRANSPARENT,1)
+    var title=label(scene,"Lia Moraes",Rect2(28,h-346,660,68),50,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
+    title.add_theme_color_override("font_shadow_color",Color("#321427"))
+    title.add_theme_constant_override("shadow_offset_y",3)
+    label(scene,"A primeira coleção começa aqui.",Rect2(30,h-281,660,35),22,GOLD)
+    var order=panel(scene,Rect2(20,h-237,680,115),Color("#fff2de"),Color("#e7be7c"),22,true)
+    panel(order,Rect2(7,6,666,103),Color.TRANSPARENT,Color("#e9cfae"),17)
     pic(order,"client_head",Rect2(12,9,96,96))
     label(order,"PRÓXIMO PEDIDO",Rect2(117,8,340,30),16,WINE,HORIZONTAL_ALIGNMENT_LEFT,true)
     label(order,ITEM_NAMES[core.goal()],Rect2(117,35,315,40),27,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
@@ -313,10 +354,10 @@ func merge_page():
     var ch=minf(cw,maxf(46.0,(h-585.0-7*gap)/8.0))
     var board_y=322.0
     var bh=8*ch+7*gap
-    panel(scene,Rect2(17,board_y-8,686,bh+16),Color("#b98260"),GOLD,19,true)
+    panel(scene,Rect2(17,board_y-8,686,bh+16),Color("#573349"),Color("#d4a56c"),21,true)
     for i in range(56):
         var r=Rect2(28+(i%7)*(cw+gap),board_y+floori(i/7.0)*(ch+gap),cw,ch)
-        var tile=panel(scene,r,CREAM,Color("#d9bba6"),9)
+        var tile=panel(scene,r,CREAM,Color("#d9bba6"),12)
         tile.pivot_offset=r.size/2
         cell_nodes.append(tile)
         cell_icons.append(pic(tile,"spool",Rect2(4,2,cw-8,ch-4)))
@@ -339,13 +380,24 @@ func update_board():
     for i in range(56):
         var v=a[i]
         var tile=cell_nodes[i]
-        var bg=Color("#ffe5ab") if chosen==i else (Color("#ead4bf") if v==-1 else CREAM)
-        tile.add_theme_stylebox_override("panel",style(bg,Color("#ce8b43") if chosen==i else Color("#d9bba6"),9))
+        var bg=Color("#fff0bf") if chosen==i else (Color("#bda79a") if v==-1 else (Color("#e7d7d1") if v==0 else CREAM))
+        var edge=Color("#e7a940") if chosen==i else (Color("#ae8b78") if v==-1 else Color("#d5b69c"))
+        var s=style(bg,edge,11)
+        s.border_width_bottom=4 if v!=0 else 2
+        if chosen==i:
+            s.set_border_width_all(3)
+            s.shadow_size=5
+            s.shadow_color=Color(0.95,0.71,0.30,0.62)
+        tile.add_theme_stylebox_override("panel",s)
         cell_icons[i].visible=v!=0 and not (dragging and i==source_cell)
         if v!=0:
             cell_icons[i].texture=tex("locked" if v==-1 else ("generator" if v==-2 else ICONS[v]))
         cell_levels[i].text=str(v) if v>0 else ""
     item_hint.text=ITEM_NAMES[a[chosen]]+" • nível "+str(a[chosen]) if chosen>=0 and a[chosen]>0 else "Arraste duas peças iguais para combinar."
+    if is_instance_valid(deliver_btn) and deliver_btn.get_meta("primary",false)!=core.can_deliver():
+        skin_button(deliver_btn,core.can_deliver())
+        for child in deliver_btn.get_children():
+            if child is Label:child.add_theme_color_override("font_color",INK if core.can_deliver() else CREAM)
     refresh_header()
 
 func toast(txt: String):
@@ -354,9 +406,14 @@ func toast(txt: String):
     var p=toast_layer
     p.z_index=20
     label(p,txt,Rect2(9,0,658,52),19,CREAM,HORIZONTAL_ALIGNMENT_CENTER,true)
-    var t=p.create_tween()
-    t.tween_interval(2.1)
-    t.tween_property(p,"modulate:a",0.0,0.25)
+    var target=p.position
+    p.position.y+=12
+    p.modulate.a=0
+    var t=p.create_tween().set_parallel(true)
+    t.tween_property(p,"position",target,0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+    t.tween_property(p,"modulate:a",1.0,0.16)
+    t.chain().tween_interval(1.8)
+    t.chain().tween_property(p,"modulate:a",0.0,0.25)
     t.tween_callback(p.queue_free)
 
 func bump(i: int):
@@ -366,13 +423,64 @@ func bump(i: int):
     var tween=n.create_tween()
     tween.tween_property(n,"scale",Vector2.ONE,0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
     var center=n.position+n.size/2
-    for j in range(7):
-        var p=pic(scene,"star",Rect2(center-Vector2(13,13),Vector2(26,26)))
-        var dest=center+Vector2.from_angle(j*TAU/7.0)*75-Vector2(13,13)
+    var halo=pic(scene,"glow",Rect2(center-Vector2(70,70),Vector2(140,140)))
+    halo.z_index=7
+    halo.pivot_offset=halo.size/2
+    halo.scale=Vector2.ONE*0.5
+    var flash=halo.create_tween().set_parallel(true)
+    flash.tween_property(halo,"scale",Vector2.ONE*1.35,0.37)
+    flash.tween_property(halo,"modulate:a",0.0,0.40)
+    flash.chain().tween_callback(halo.queue_free)
+    for j in range(12):
+        var radius=60.0+float(j%3)*19.0
+        var extent=18.0+float(j%3)*7.0
+        var p=pic(scene,"star" if j%2==0 else "glow",Rect2(center-Vector2.ONE*extent/2,Vector2.ONE*extent))
+        p.z_index=8
+        p.pivot_offset=p.size/2
+        var dest=center+Vector2.from_angle(j*TAU/12.0)*radius-p.size/2
         var t=p.create_tween().set_parallel(true)
-        t.tween_property(p,"position",dest,0.48).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-        t.tween_property(p,"modulate:a",0.0,0.48)
+        t.tween_property(p,"position",dest,0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+        t.tween_property(p,"rotation",0.8 if j%2==0 else -0.7,0.55)
+        t.tween_property(p,"scale",Vector2.ONE*0.35,0.55)
+        t.tween_property(p,"modulate:a",0.0,0.55)
         t.chain().tween_callback(p.queue_free)
+
+func merge_caption(i: int):
+    var n=cell_nodes[i]
+    var p=label(scene,"COMBINOU!",Rect2(clampf(n.position.x-35,12,548),n.position.y-31,160,30),19,GOLD,HORIZONTAL_ALIGNMENT_CENTER,true)
+    p.z_index=12
+    p.add_theme_color_override("font_shadow_color",INK)
+    p.add_theme_constant_override("shadow_offset_y",2)
+    var t=p.create_tween().set_parallel(true)
+    t.tween_property(p,"position:y",p.position.y-42,0.72).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+    t.tween_property(p,"modulate:a",0.0,0.72).set_delay(0.20)
+    t.chain().tween_callback(p.queue_free)
+
+func reward_burst(amount: int):
+    var center=Vector2(360,clampf(h*0.48,320,h-320))
+    var p=panel(scene,Rect2(center-Vector2(175,58),Vector2(350,116)),Color("#432239"),GOLD,25,true)
+    p.z_index=15
+    pic(p,"coin",Rect2(18,16,82,82))
+    label(p,"PEDIDO CONCLUÍDO",Rect2(108,12,230,36),18,GOLD,HORIZONTAL_ALIGNMENT_CENTER,true)
+    label(p,"+"+str(amount)+"  •  +2 estrelas",Rect2(104,51,238,47),23,CREAM,HORIZONTAL_ALIGNMENT_CENTER,true)
+    p.pivot_offset=p.size/2
+    p.scale=Vector2.ONE*0.7
+    var pop=p.create_tween()
+    pop.tween_property(p,"scale",Vector2.ONE,0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+    pop.tween_interval(0.95)
+    pop.tween_property(p,"modulate:a",0.0,0.28)
+    pop.tween_callback(p.queue_free)
+    for j in range(12):
+        var star=j>=8
+        var start=center+Vector2.from_angle(j*TAU/12.0)*58
+        var coin=pic(scene,"star" if star else "coin",Rect2(start-Vector2(19,19),Vector2(38,38)))
+        coin.z_index=16
+        var target=Vector2(499 if star else 276,112)
+        var t=coin.create_tween()
+        t.tween_interval(0.24+0.04*j)
+        t.tween_property(coin,"position",target,0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+        t.tween_property(coin,"modulate:a",0.0,0.12)
+        t.tween_callback(coin.queue_free)
 
 func generate():
     var i=core.generate(now())
@@ -386,12 +494,13 @@ func generate():
     bump(i)
 
 func deliver():
+    var amount=core.reward()
     if core.deliver():
         persist()
         chosen=-1
         draw_page(false)
         sound("reward")
-        toast("Pedido entregue! Recompensas recebidas.")
+        reward_burst(amount)
     else:toast("Crie o item solicitado por Bianca.")
 
 func move_item(a: int,b: int) -> bool:
@@ -403,6 +512,7 @@ func move_item(a: int,b: int) -> bool:
         if result==2:
             sound("merge")
             bump(b)
+            merge_caption(b)
         return true
     return false
 

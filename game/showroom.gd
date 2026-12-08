@@ -8,10 +8,10 @@ var auto_spin=true
 func _ready():
     var env=Environment.new()
     env.background_mode=Environment.BG_COLOR
-    env.background_color=Color("#bd9399")
+    env.background_color=Color("#583147")
     env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
     env.ambient_light_color=Color("#fff0df")
-    env.ambient_light_energy=0.72
+    env.ambient_light_energy=0.66
     var world=WorldEnvironment.new()
     world.environment=env
     add_child(world)
@@ -21,13 +21,24 @@ func _ready():
     add_child(camera)
     camera.look_at(Vector3(0,0.83,0))
     camera.current=true
-    light(Vector3(-3,5,4),Color("#fff2d9"),1.65,true)
-    light(Vector3(4,3,-3),Color("#ffe0ec"),1.20,false)
-    light(Vector3(2,3,5),Color("#ddeaff"),0.55,false)
+    light(Vector3(-3,5,4),Color("#fff0d5"),1.85,true)
+    light(Vector3(4,3,-3),Color("#ffd3b2"),1.48,false)
+    light(Vector3(2,3,5),Color("#e0e8ff"),0.60,false)
     var floor_mesh=PlaneMesh.new()
     floor_mesh.size=Vector2(24,24)
-    mesh_at(self,floor_mesh,Vector3(0,-0.025,0),mat(Color("#e1b6af"),0.05,0.62))
+    mesh_at(self,floor_mesh,Vector3(0,-0.025,0),mat(Color("#d6b4a5"),0.12,0.45))
+    var brass=mat(Color("#d7ab68"),0.78,0.22)
+    var velvet=mat(Color("#5b2b46"),0.05,0.78)
+    var inset=mat(Color("#75445c"),0.08,0.58)
+    # Architectural studio wall and metal inlays behind the turntable.
+    box(self,Vector3(0,2.0,-2.45),Vector3(9.0,4.0,0.18),velvet)
+    for x in [-2.55,0.0,2.55]:
+        box(self,Vector3(x,1.78,-2.31),Vector3(2.32,3.05,0.12),inset)
+        for side in [-1.0,1.0]:
+            box(self,Vector3(x+side*1.10,1.78,-2.23),Vector3(0.035,3.05,0.035),brass)
+        box(self,Vector3(x,3.28,-2.23),Vector3(2.24,0.035,0.035),brass)
     cylinder(self,Vector3(0,0.09,0),1.20,1.20,0.18,mat(Color("#833b58"),0.12,0.31))
+    cylinder(self,Vector3(0,0.045,0),1.22,1.22,0.022,brass)
     cylinder(self,Vector3(0,0.196,0),1.20,1.20,0.035,mat(Color("#e4bc70"),0.72,0.19))
     cylinder(self,Vector3(0,0.24,0),1.13,1.13,0.07,mat(Color("#fff0df"),0.08,0.37))
     item_root=Node3D.new()

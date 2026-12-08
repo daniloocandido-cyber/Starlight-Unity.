@@ -99,18 +99,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v2.apk" 2>&1 | tee out/export.log
-          test -s out/Starlight-Studio-v2.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v2.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v2.apk
-          unzip -l out/Starlight-Studio-v2.apk | grep 'lib/arm64-v8a/libstudio'
-          unzip -tq out/Starlight-Studio-v2.apk
-          sha256sum out/Starlight-Studio-v2.apk
-          ls -lh out/Starlight-Studio-v2.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v2.1.apk" 2>&1 | tee out/export.log
+          test -s out/Starlight-Studio-v2.1.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v2.1.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v2.1.apk
+          unzip -l out/Starlight-Studio-v2.1.apk | grep 'lib/arm64-v8a/libstudio'
+          unzip -tq out/Starlight-Studio-v2.1.apk
+          sha256sum out/Starlight-Studio-v2.1.apk
+          ls -lh out/Starlight-Studio-v2.1.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Starlight-Studio-APK
-          path: out/Starlight-Studio-v2.apk
+          path: out/Starlight-Studio-v2.1.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
