@@ -1,0 +1,124 @@
+name: Starlight Godot Studio
+on:
+  push:
+    branches: [godot-studio]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  studio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare artwork and test C++ logic
+        run: |
+          set -e
+          python3 -m venv /tmp/starlight-venv
+          source /tmp/starlight-venv/bin/activate
+          pip install --quiet Pillow==11.3.0 scons==4.9.1
+          echo /tmp/starlight-venv/bin >> "$GITHUB_PATH"
+          g++ -std=c++17 -O2 -Wall -Wextra tests/logic.cpp -o /tmp/logic-tests
+          /tmp/logic-tests
+          python tools/prepare_godot.py
+          mkdir -p game/bin out
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/starlight-godot
+            ~/.local/share/godot/export_templates/4.5.1.stable
+            ~/.android/debug.keystore
+          key: starlight-godot-4.5.1-android-v1
+      - name: Install Godot and Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.cache/starlight-godot" "$HOME/.local/share/godot/export_templates/4.5.1.stable" "$HOME/.android"
+          cd "$HOME/.cache/starlight-godot"
+          BASE="https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable"
+          if [ ! -x godot ]; then
+            curl -fL --retry 3 "$BASE/Godot_v4.5.1-stable_linux.x86_64.zip" -o editor.zip
+            unzip -q editor.zip
+            mv Godot_v4.5.1-stable_linux.x86_64 godot
+            chmod +x godot
+            rm editor.zip
+          fi
+          T="$HOME/.local/share/godot/export_templates/4.5.1.stable"
+          if [ ! -f "$T/android_debug.apk" ]; then
+            curl -fL --retry 3 "$BASE/Godot_v4.5.1-stable_export_templates.tpz" -o templates.zip
+            unzip -j -o templates.zip 'templates/android_debug.apk' 'templates/version.txt' -d "$T"
+            rm templates.zip
+          fi
+          echo "$HOME/.cache/starlight-godot" >> "$GITHUB_PATH"
+          "$HOME/.cache/starlight-godot/godot" --version
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          set +o pipefail
+          yes | "$SM" --licenses >/dev/null
+          set -o pipefail
+          "$SM" "platforms;android-35" "build-tools;35.0.0" "ndk;28.1.13356709" "platform-tools"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -noprompt -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Android Debug,O=Android,C=US'
+          fi
+          mkdir -p "$HOME/.config/godot"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$JAVA_HOME" "$ANDROID_HOME" "$HOME" > "$HOME/.config/godot/editor_settings-4.5.tres"
+      - name: Compile Godot C++ extension
+        run: |
+          set -e
+          git clone --depth 1 --branch 4.5 --recurse-submodules --shallow-submodules https://github.com/godotengine/godot-cpp.git
+          git -C godot-cpp rev-parse HEAD
+          scons -j3 platform=linux arch=x86_64 target=template_debug build_profile=native/profile.json debug_symbols=no
+          scons -j3 platform=android arch=arm64 target=template_debug build_profile=native/profile.json ndk_version=28.1.13356709 android_api_level=26 debug_symbols=no
+          ls -lh game/bin
+          test -f game/bin/libstudio.linux.template_debug.x86_64.so
+          test -f game/bin/libstudio.android.template_debug.arm64.so
+      - name: Import project and smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path game --editor --import 2>&1 | tee out/import.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/import.log; then exit 1; fi
+          timeout 75 godot --headless --path game -- --qa-smoke 2>&1 | tee out/smoke.log
+          grep -q STARLIGHT_QA_PASS out/smoke.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/smoke.log; then exit 1; fi
+      - name: Capture real desktop renderer screenshots
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri
+          mkdir -p out/screens
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 100 xvfb-run -a -s '-screen 0 900x1600x24' godot --path game --rendering-method gl_compatibility --resolution 720x1280 -- --qa-capture 2>&1 | tee out/render.log
+          grep -q STARLIGHT_QA_PASS out/render.log
+          cp "$HOME/.local/share/godot/app_userdata/Starlight Studio/"*.png out/screens/
+      - name: Export signed Android APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v2.apk" 2>&1 | tee out/export.log
+          test -s out/Starlight-Studio-v2.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v2.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v2.apk
+          unzip -l out/Starlight-Studio-v2.apk | grep 'lib/arm64-v8a/libstudio'
+          unzip -tq out/Starlight-Studio-v2.apk
+          sha256sum out/Starlight-Studio-v2.apk
+          ls -lh out/Starlight-Studio-v2.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Starlight-Studio-APK
+          path: out/Starlight-Studio-v2.apk
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Starlight-Studio-QA
+          path: |
+            out/*.log
+            out/screens/*.png
+          if-no-files-found: warn
+          retention-days: 14

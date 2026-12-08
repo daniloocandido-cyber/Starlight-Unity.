@@ -1,0 +1,7 @@
+[configuration]
+entry_symbol="studio_init"
+compatibility_minimum="4.5"
+reloadable=false
+[libraries]
+linux.debug.x86_64="res://bin/libstudio.linux.template_debug.x86_64.so"
+android.debug.arm64="res://bin/libstudio.android.template_debug.arm64.so"
