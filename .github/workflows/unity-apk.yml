@@ -1,0 +1,71 @@
+name: Starlight - testar conexao Unity
+on:
+  push:
+    branches: [apk-delivery]
+    paths: ['.github/workflows/unity-apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Consultar Unity Build Automation
+        env:
+          UNITY_API_KEY: ${{ secrets.UNITY_API_KEY }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, sys, json, urllib.request, urllib.error
+          from urllib.parse import quote
+          key = os.environ.get('UNITY_API_KEY', '').strip()
+          if not key:
+              sys.exit('O segredo UNITY_API_KEY nao esta configurado.')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect())
+          base = 'https://build-api.cloud.unity3d.com/api/v1'
+          def get(path):
+              req = urllib.request.Request(base + path, headers={'Authorization': 'Basic ' + key, 'Accept': 'application/json'})
+              try:
+                  with opener.open(req, timeout=30) as response:
+                      return json.load(response)
+              except urllib.error.HTTPError as e:
+                  sys.exit(f'Unity API respondeu HTTP {e.code}.')
+          projects = get('/projects?per_page=100')
+          print('Chave Unity validada com sucesso.')
+          if isinstance(projects, dict):
+              projects = projects.get('projects', projects.get('data', []))
+          found = []
+          for p in projects:
+              if not isinstance(p, dict):
+                  continue
+              if 'starlight' in str(p.get('name', p.get('projectName', ''))).lower():
+                  info = {k:p[k] for k in ('name','projectName','orgid','orgId','projectid','projectId','upid','guid','id') if k in p and isinstance(p[k], (str, int))}
+                  print('Projeto Starlight:', json.dumps(info))
+                  found.append(p)
+          if not found:
+              sys.exit('Chave aceita, mas projeto Starlight nao identificado pelo nome.')
+          for p in found:
+              org = p.get('orgid') or p.get('orgId')
+              project = p.get('projectid') or p.get('projectId') or p.get('guid')
+              if not org or not project:
+                  continue
+              prefix = '/orgs/' + quote(str(org), safe='') + '/projects/' + quote(str(project), safe='') + '/buildtargets'
+              targets = get(prefix)
+              if isinstance(targets, dict):
+                  targets = targets.get('buildtargets', targets.get('data', []))
+              for t in targets:
+                  if str(t.get('platform', '')).lower() == 'android':
+                      tid = t.get('buildtargetid')
+                      if not tid:
+                          continue
+                      print('Alvo Android:', json.dumps({'id':tid,'name':t.get('name')}))
+                      builds = get(prefix + '/' + quote(str(tid), safe='') + '/builds?per_page=5')
+                      if isinstance(builds, dict):
+                          builds = builds.get('builds', builds.get('data', []))
+                      for b in builds:
+                          print('Build:', json.dumps({k:b[k] for k in ('build','buildStatus','buildTargetName','buildtargetid') if k in b}))
+          PY
