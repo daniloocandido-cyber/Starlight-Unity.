@@ -8,7 +8,7 @@ permissions:
 jobs:
   studio:
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -26,19 +26,45 @@ jobs:
           /tmp/logic-tests
           python tools/prepare_godot.py
           mkdir -p game/bin out
-      - name: Fetch licensed GLB models and render premium assets in Blender
+      - name: Download and validate all 11 licensed GLBs
+        timeout-minutes: 10
         shell: bash
         run: |
           set -euo pipefail
-          python tools/fetch_assets.py | tee out/assets.log
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq blender
+          python tools/fetch_assets.py 2>&1 | tee out/assets.log
+          test "$(find /tmp/starlight-source -maxdepth 1 -name '*.glb' | wc -l)" -eq 11
+      - name: Install compatible Blender
+        timeout-minutes: 30
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v blender >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends blender
+          fi
+          blender --version | tee out/blender-version.log
+      - name: Adapt characters and render assets with CPU Cycles
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -euo pipefail
           blender -b -t 4 --python-exit-code 1 --python tools/atelier_assets.py 2>&1 | tee out/blender.log
           grep -q STARLIGHT_EXTERNAL_ART_PASS out/blender.log
-          python tools/finish_icons.py
-          test -s game/art/characters/lia_0.glb
-          test -s game/art/characters/bianca.glb
-          test -s game/art/characters/helena.glb
+          python tools/finish_icons.py 2>&1 | tee out/icons.log
+          grep -q STARLIGHT_ICON_PASS out/icons.log
+          for n in lia_0 lia_1 lia_2 bianca helena; do test -s "game/art/characters/$n.glb"; done
+          for n in perfume bag bow dress heels necklace crown generator; do test -s "game/art/$n.png"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Starlight-Imported-Art-QA
+          path: |
+            out/assets.log
+            out/blender-version.log
+            out/blender.log
+            out/icons.log
+            /tmp/starlight-renders/*.png
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/cache@v4
         with:
           path: |
@@ -98,7 +124,6 @@ jobs:
           grep -q STARLIGHT_QA_PASS out/smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/smoke.log; then exit 1; fi
       - name: Capture real desktop renderer screenshots
-        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -108,6 +133,10 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s '-screen 0 900x1600x24' godot --path game --rendering-method gl_compatibility --resolution 720x1280 -- --qa-capture 2>&1 | tee out/render.log
           grep -q STARLIGHT_QA_PASS out/render.log
           cp "$HOME/.local/share/godot/app_userdata/Starlight Studio/"*.png out/screens/
+          for n in home merge wardrobe looks missions story merge_effect wardrobe_emerald wardrobe_ruby; do
+            test -s "out/screens/$n.png"
+          done
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/render.log; then exit 1; fi
       - name: Export signed Android APK
         shell: bash
         run: |

@@ -117,8 +117,16 @@ def aim(obj,p):
 def render_image(name,objects,size,character=False,headshot=False):
     scene=bpy.context.scene
     scene.render.engine="CYCLES"
-    scene.cycles.samples=32
-    scene.cycles.use_denoising=True
+    # Ubuntu Blender 4.0.2 was built without OpenImageDenoiser.
+    # More adaptive samples compensate for disabling the unsupported denoiser.
+    scene.cycles.device="CPU"
+    scene.cycles.samples=96
+    scene.cycles.use_adaptive_sampling=True
+    scene.cycles.adaptive_threshold=.025
+    scene.cycles.adaptive_min_samples=16
+    scene.cycles.use_denoising=False
+    for layer in scene.view_layers:
+        layer.cycles.use_denoising=False
     scene.render.resolution_x=448
     scene.render.resolution_y=448
     scene.render.resolution_percentage=100
@@ -153,6 +161,10 @@ def render_image(name,objects,size,character=False,headshot=False):
     aim(cam,target)
     scene.render.filepath=str(RAW/(name+".png"))
     bpy.ops.render.render(write_still=True)
+    rendered=RAW/(name+".png")
+    if not rendered.is_file() or rendered.stat().st_size<1024:
+        raise RuntimeError("Missing or incomplete render: "+name)
+    print("Rendered:",name,rendered.stat().st_size,flush=True)
 
 for name,source,color,cloth in (
     ("lia_0","lia",(.71,.20,.39),True),

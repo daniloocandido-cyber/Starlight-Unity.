@@ -10,6 +10,9 @@ def get(pair):
     b=dest.read_bytes()
     if len(b)<10000 or b[:4]!=b"glTF" or struct.unpack_from("<II",b,4)!=(2,len(b)):
         raise RuntimeError("Not a complete glTF binary: "+name)
-    print(name,len(b),hashlib.sha256(b).hexdigest(),info["source"],flush=True)
+    digest=hashlib.sha256(b).hexdigest()
+    if digest!=info["sha256"] or len(b)!=info["bytes"]:
+        raise RuntimeError("Source changed since verified download: "+name)
+    print(name,len(b),digest,info["source"],flush=True)
 with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
     list(pool.map(get,sources.items()))
