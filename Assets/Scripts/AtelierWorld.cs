@@ -8,6 +8,12 @@ namespace StarlightUnity
     public sealed class AtelierWorld : MonoBehaviour
     {
         public LiaAvatar Avatar { get; private set; }
+        private bool visible;
+        public void SetVisible(bool show)
+        {
+            visible=show;
+            foreach(Transform child in transform) child.gameObject.SetActive(show);
+        }
         private Material cream, blush, velvet, gold, wood, glass, ivory, charcoal, warmLight;
         private float t;
 
