@@ -21,6 +21,11 @@ namespace StarlightUnity
         private float animationClock;
         private bool loaded;
         private int selected;
+        private int hairStyle;
+        private static readonly Color[] HairColors = {
+            new Color(.10f,.060f,.042f), new Color(.36f,.16f,.085f),
+            new Color(.67f,.48f,.23f), new Color(.49f,.075f,.16f)
+        };
         public string Status { get; private set; } = "Preparando modelo 3D...";
         public bool Ready { get { return loaded; } }
 
@@ -85,6 +90,7 @@ namespace StarlightUnity
                 if(oldImporter!=null)oldImporter.Dispose();
 
                 legacyAnimation=instantiator.SceneInstance.LegacyAnimation;
+                ApplyHairColor();
                 if(legacyAnimation!=null)
                 {
                     AnimationClip idle=null;
@@ -107,6 +113,31 @@ namespace StarlightUnity
             {
                 Status="Erro do provador: "+err.Message;
                 Debug.LogException(err);
+            }
+        }
+
+        public void SetHairColor(int style)
+        {
+            hairStyle=Mathf.Abs(style)%HairColors.Length;
+            ApplyHairColor();
+        }
+
+        private void ApplyHairColor()
+        {
+            if(model==null) return;
+            foreach(var renderer in model.GetComponentsInChildren<Renderer>(true))
+            {
+                Material[] materials=renderer.materials;
+                bool dirty=false;
+                for(int i=0;i<materials.Length;i++)
+                {
+                    Material mat=materials[i];
+                    if(mat==null || !mat.name.ToLowerInvariant().Contains("hair")) continue;
+                    if(mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor",HairColors[hairStyle]);
+                    if(mat.HasProperty("_Color")) mat.SetColor("_Color",HairColors[hairStyle]);
+                    dirty=true;
+                }
+                if(dirty) renderer.materials=materials;
             }
         }
 
