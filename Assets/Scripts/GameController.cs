@@ -21,7 +21,7 @@ namespace StarlightUnity
         public int RunwaySum { get; private set; }
         public bool RunwayActive { get; private set; }
         public float RunwayPhase { get { return Mathf.Repeat(Time.time * 0.75f, 1f); } }
-        public string Notice { get; private set; } = "Ateliê Aurora 3D • versão 0.3: deslize para girar Lia.";
+        public string Notice { get; private set; } = "Ateliê Aurora 3D • teste 0.3.1: escolha um look e deslize sobre Lia.";
         public static readonly string[] Places = { "Estúdio Lumière", "Ateliê Aurora", "Passarela Neon", "Café dos Artistas", "Noite de Estreia" };
         public static readonly string[] Outfits = { "Casual Urbano", "Noite de Gala", "Estilo Rebelde" };
         public static readonly string[] Names = { "Helena", "Rafael", "Bianca", "Augusto" };
