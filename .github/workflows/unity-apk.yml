@@ -44,9 +44,26 @@ jobs:
               builds=builds.get('builds', builds.get('data', []))
           if not isinstance(builds, list):
               sys.exit('Resposta inesperada')
-          good = [b for b in builds if b.get('buildStatus') == 'success']
+          expected = '828398b0a8434c831ff562decf755cee2c37c0a3'
+          def matches_revision(b):
+              for k in ('revision','scmCommitId','commitId','commit','commitHash','sourceRevision','headSha','sha'):
+                  value=b.get(k)
+                  if isinstance(value,dict):
+                      value=value.get('sha') or value.get('id') or value.get('hash')
+                  if isinstance(value,str) and len(value)>=7 and expected.startswith(value.lower()):
+                      return True
+              return False
+          good=[]
+          for summary in sorted(builds,key=lambda x:int(x['build']),reverse=True)[:6]:
+              number=int(summary['build'])
+              detail=api(prefix+'/'+str(number))
+              record=dict(summary)
+              if isinstance(detail,dict): record.update(detail)
+              match=matches_revision(record)
+              print('Build',number,'status',record.get('buildStatus'),'commit 0.4.0',match,flush=True)
+              if match and record.get('buildStatus')=='success': good.append(record)
           if not good:
-              sys.exit('Nenhuma build Android concluida com sucesso')
+              sys.exit('Nenhuma build 0.4.0 concluida e confirmada pelo commit')
           b=max(good, key=lambda x:int(x['build']))
           n=int(b['build'])
           print(f'Build Android selecionada: {n}')
