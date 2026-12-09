@@ -19,15 +19,29 @@ var eyes=[]
 var skirt: Node3D
 var head: Node3D
 var camera: Camera3D
-# 3.12: painted Meshy cast (static sculpt, procedural idle)
-const CAST_SHADER=preload("res://cast.gdshader")
+# 3.19: one persistent stage. Models are cached, the camera glides between framings,
+# Lia alternates two natural idles and plays gestures; her top is recoloured per outfit.
+static var MODEL_CACHE={}
+const LIA_SHADER=preload("res://lia.gdshader")
 const OUTFIT_TOPS=[Color("#f06a92"),Color("#1f9e7a"),Color("#b3123d")]
+const GESTURES=["wave","pose","twirl","look","cheer","hair","clap"]
 var static_model: Node3D
 var anim_player: AnimationPlayer
 var showcase=false
-var showcase_step=0
-var idle_since=0.0
-const SHOWCASE=["wave","twirl","cheer","clap"]
+var base_idle="idle"
+var base_since=0.0
+var next_gesture_at=0.0
+var last_gesture=""
+var sway=0.16
+var room_root: Node3D
+var lia_materials=[]
+var outfit_tween: Tween
+var cam_pos=Vector3(0,1.49,5.45)
+var cam_look=Vector3(0,1.31,0)
+var cam_fov=33.0
+var cam_target_pos=Vector3(0,1.49,5.45)
+var cam_target_look=Vector3(0,1.31,0)
+var cam_target_fov=33.0
 
 func material(c: String,metal=0.0,rough=0.6) -> StandardMaterial3D:
     var m=StandardMaterial3D.new()
@@ -125,10 +139,10 @@ func _ready():
     world.environment=env
     add_child(world)
     camera=Camera3D.new()
-    camera.position=Vector3(0,1.49,5.45)
-    camera.fov=33
+    camera.position=cam_pos
+    camera.fov=cam_fov
     add_child(camera)
-    camera.look_at(Vector3(0,1.31,0))
+    camera.look_at(cam_look)
     camera.current=true
     # Warm key and cool fill define the face and clothing; rim separates hair.
     # Only the key casts shadows to constrain the Android rendering cost.
@@ -139,11 +153,17 @@ func _ready():
         light(Vector3(-2,2,3),"#fff5f0",0.12,false)
     build_room()
     build_avatar()
+    entrance()
+
+func entrance():
+    if not is_instance_valid(avatar):return
     avatar.scale=Vector3.ONE*0.94
     var t=avatar.create_tween()
     t.tween_property(avatar,"scale",Vector3.ONE,0.48).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func build_room():
+    room_root=Node3D.new()
+    add_child(room_root)
     var cream=material("#755267",0.0,0.83)
     var pale=material("#b395aa",0.0,0.68)
     var trim=material("#d0a465",0.52,0.32)
@@ -152,89 +172,91 @@ func build_room():
     var deep=material("#4c2b4c",0.03,0.72)
     var marble=material("#e3d8cc",0.03,0.45)
     marble.albedo_texture=load("res://art/marble.png")
-    box(self,Vector3(0,-0.08,0),Vector3(8,0.12,8),wood)
+    box(room_root,Vector3(0,-0.08,0),Vector3(8,0.12,8),wood)
     for x in range(14):
         var board=material("#cba085" if x%3==0 else ("#b88e75" if x%3==1 else "#d2ad94"),0.02,0.70)
-        box(self,Vector3(-3.58+x*0.55,-0.012,0),Vector3(0.53,0.025,7),board)
-    box(self,Vector3(0,1.65,-2.04),Vector3(8,3.3,0.19),cream)
-    box(self,Vector3(0,0.10,-1.90),Vector3(8,0.20,0.12),pale)
-    box(self,Vector3(0,3.14,-1.90),Vector3(8,0.14,0.12),trim)
+        box(room_root,Vector3(-3.58+x*0.55,-0.012,0),Vector3(0.53,0.025,7),board)
+    box(room_root,Vector3(0,1.65,-2.04),Vector3(8,3.3,0.19),cream)
+    box(room_root,Vector3(0,0.10,-1.90),Vector3(8,0.20,0.12),pale)
+    box(room_root,Vector3(0,3.14,-1.90),Vector3(8,0.14,0.12),trim)
     var wall_inset=material("#62435c",0.0,0.78)
     for x in [-2.0,2.0]:
-        box(self,Vector3(x,1.64,-1.89),Vector3(1.12,2.15,0.08),wall_inset)
-        box(self,Vector3(x,2.70,-1.82),Vector3(1.12,0.025,0.05),trim)
-        box(self,Vector3(x,0.58,-1.82),Vector3(1.12,0.025,0.05),trim)
+        box(room_root,Vector3(x,1.64,-1.89),Vector3(1.12,2.15,0.08),wall_inset)
+        box(room_root,Vector3(x,2.70,-1.82),Vector3(1.12,0.025,0.05),trim)
+        box(room_root,Vector3(x,0.58,-1.82),Vector3(1.12,0.025,0.05),trim)
     # Central arched fitting alcove with a decorative inset, not a simulated mirror.
-    box(self,Vector3(0,1.16,-1.87),Vector3(1.66,2.30,0.13),trim)
-    oval(self,Vector3(0,2.22,-1.86),Vector3(1.66,1.66,0.16),trim)
-    box(self,Vector3(0,1.15,-1.75),Vector3(1.51,2.18,0.09),lilac)
-    oval(self,Vector3(0,2.18,-1.74),Vector3(1.51,1.51,0.10),lilac)
+    box(room_root,Vector3(0,1.16,-1.87),Vector3(1.66,2.30,0.13),trim)
+    oval(room_root,Vector3(0,2.22,-1.86),Vector3(1.66,1.66,0.16),trim)
+    box(room_root,Vector3(0,1.15,-1.75),Vector3(1.51,2.18,0.09),lilac)
+    oval(room_root,Vector3(0,2.18,-1.74),Vector3(1.51,1.51,0.10),lilac)
     for x in [-2.62,-1.29,1.29,2.62]:
-        box(self,Vector3(x,1.61,-1.88),Vector3(0.035,2.9,0.04),trim)
+        box(room_root,Vector3(x,1.61,-1.88),Vector3(0.035,2.9,0.04),trim)
     for x in [-1.98,1.98]:
-        box(self,Vector3(x,2.75,-1.88),Vector3(1.14,0.04,0.04),trim)
-        box(self,Vector3(x,0.54,-1.88),Vector3(1.14,0.04,0.04),trim)
+        box(room_root,Vector3(x,2.75,-1.88),Vector3(1.14,0.04,0.04),trim)
+        box(room_root,Vector3(x,0.54,-1.88),Vector3(1.14,0.04,0.04),trim)
     # Clothing rack, hanging garments and a low storage chest.
     for x in [-2.5,-1.20]:
-        cylinder(self,Vector3(x,1.08,-1.25),0.035,0.05,2.16,trim)
-        cylinder(self,Vector3(x,.08,-1.25),0.11,0.11,.10,trim)
-    limb(self,Vector3(-2.5,2.13,-1.25),Vector3(-1.20,2.13,-1.25),0.035,trim)
+        cylinder(room_root,Vector3(x,1.08,-1.25),0.035,0.05,2.16,trim)
+        cylinder(room_root,Vector3(x,.08,-1.25),0.11,0.11,.10,trim)
+    limb(room_root,Vector3(-2.5,2.13,-1.25),Vector3(-1.20,2.13,-1.25),0.035,trim)
     var cloth_colors=["#c477a0","#589b9b","#e6bb88","#746695"]
     for j in range(4):
         var x=-2.35+j*.30
         var m=material(cloth_colors[j],0.06,0.58)
-        torus(self,Vector3(x,2.10,-1.25),.069,.013,trim,true)
-        box(self,Vector3(x,1.78,-1.25),Vector3(.24,.47,.37),m)
-        var g=cylinder(self,Vector3(x,1.28,-1.25),.11,.20,.63,m)
+        torus(room_root,Vector3(x,2.10,-1.25),.069,.013,trim,true)
+        box(room_root,Vector3(x,1.78,-1.25),Vector3(.24,.47,.37),m)
+        var g=cylinder(room_root,Vector3(x,1.28,-1.25),.11,.20,.63,m)
         g.scale.z=.68
     # Vanity and practical lights.
-    box(self,Vector3(2.0,.72,-1.12),Vector3(1.35,.86,.69),pale)
-    box(self,Vector3(2.0,1.20,-1.12),Vector3(1.49,.12,.82),marble)
+    box(room_root,Vector3(2.0,.72,-1.12),Vector3(1.35,.86,.69),pale)
+    box(room_root,Vector3(2.0,1.20,-1.12),Vector3(1.49,.12,.82),marble)
     for j in range(3):
-        box(self,Vector3(2.0,.46+j*.27,-.76),Vector3(1.18,.21,.05),cream)
-        box(self,Vector3(2.0,.46+j*.27,-.72),Vector3(.31,.035,.04),trim)
-    oval(self,Vector3(2.0,2.03,-1.60),Vector3(.97,1.27,.13),trim)
-    oval(self,Vector3(2.0,2.03,-1.51),Vector3(.84,1.13,.08),material("#c8c5d8",.32,.2))
+        box(room_root,Vector3(2.0,.46+j*.27,-.76),Vector3(1.18,.21,.05),cream)
+        box(room_root,Vector3(2.0,.46+j*.27,-.72),Vector3(.31,.035,.04),trim)
+    oval(room_root,Vector3(2.0,2.03,-1.60),Vector3(.97,1.27,.13),trim)
+    oval(room_root,Vector3(2.0,2.03,-1.51),Vector3(.84,1.13,.08),material("#c8c5d8",.32,.2))
     var bulb=material("#d9c6a4",0.0,.4)
     bulb.emission_enabled=true
     bulb.emission=Color("#fff1cf")
     bulb.emission_energy_multiplier=.15
     for j in range(12):
         var a=TAU*j/12.0
-        oval(self,Vector3(2.0+cos(a)*.46,2.03+sin(a)*.60,-1.46),Vector3.ONE*.075,bulb)
-    cylinder(self,Vector3(1.72,1.31,-.91),.10,.12,.16,deep)
-    cylinder(self,Vector3(2.14,1.35,-1.1),.08,.09,.23,trim)
+        oval(room_root,Vector3(2.0+cos(a)*.46,2.03+sin(a)*.60,-1.46),Vector3.ONE*.075,bulb)
+    cylinder(room_root,Vector3(1.72,1.31,-.91),.10,.12,.16,deep)
+    cylinder(room_root,Vector3(2.14,1.35,-1.1),.08,.09,.23,trim)
     var rug=material("#ab527e" if room_level==0 else "#508c86",0.0,.86)
-    var r=cylinder(self,Vector3(0,.025,.03),1.32,1.32,.045,rug)
+    var r=cylinder(room_root,Vector3(0,.025,.03),1.32,1.32,.045,rug)
     r.scale.z=.80
-    var r2=torus(self,Vector3(0,.05,.03),1.20,.017,trim)
+    var r2=torus(room_root,Vector3(0,.05,.03),1.20,.017,trim)
     r2.scale.z=.80
-    var inner_ring=torus(self,Vector3(0,.052,.03),1.12,.008,trim)
+    var inner_ring=torus(room_root,Vector3(0,.052,.03),1.12,.008,trim)
     inner_ring.scale.z=.80
     if room_level>=1:
         var velvet=material("#8da9a4",0.0,.76)
-        oval(self,Vector3(-1.90,.39,.24),Vector3(1.05,.43,.76),velvet)
-        oval(self,Vector3(-2.05,.73,-.02),Vector3(.87,.55,.25),velvet)
-        for x in [-2.27,-1.58]:cylinder(self,Vector3(x,.12,.23),.045,.05,.24,trim)
-        oval(self,Vector3(-1.87,.62,.26),Vector3(.34,.35,.17),cream)
+        oval(room_root,Vector3(-1.90,.39,.24),Vector3(1.05,.43,.76),velvet)
+        oval(room_root,Vector3(-2.05,.73,-.02),Vector3(.87,.55,.25),velvet)
+        for x in [-2.27,-1.58]:cylinder(room_root,Vector3(x,.12,.23),.045,.05,.24,trim)
+        oval(room_root,Vector3(-1.87,.62,.26),Vector3(.34,.35,.17),cream)
     if room_level>=2:
         var leaves=material("#487d66",0.0,.82)
-        cylinder(self,Vector3(1.65,.23,.20),.24,.18,.45,marble)
+        cylinder(room_root,Vector3(1.65,.23,.20),.24,.18,.45,marble)
         for j in range(9):
             var a=TAU*j/9.0
             var tip=Vector3(1.65+cos(a)*.34,.98+float(j%3)*.17,.20+sin(a)*.34)
-            limb(self,Vector3(1.65,.43,.20),tip,.014,leaves)
-            var leaf=oval(self,tip,Vector3(.28,.48,.10),leaves)
+            limb(room_root,Vector3(1.65,.43,.20),tip,.014,leaves)
+            var leaf=oval(room_root,tip,Vector3(.28,.48,.10),leaves)
             leaf.rotation.z=cos(a)*.7
-        cylinder(self,Vector3(-.83,2.86,-1.1),.16,.24,.22,trim)
-        oval(self,Vector3(-.83,2.70,-1.1),Vector3(.29,.20,.29),bulb)
+        cylinder(room_root,Vector3(-.83,2.86,-1.1),.16,.24,.22,trim)
+        oval(room_root,Vector3(-.83,2.70,-1.1),Vector3(.29,.20,.29),bulb)
 
 func build_avatar():
     avatar=Node3D.new()
     add_child(avatar)
     var model_name=actor
     assert(model_name in ["rain_trial","cartoon_bianca","cartoon_helena","lia3d","bianca3d","helena3d"])
-    var asset=load("res://art/characters/"+model_name+".glb") as PackedScene
+    if not MODEL_CACHE.has(model_name):
+        MODEL_CACHE[model_name]=load("res://art/characters/"+model_name+".glb")
+    var asset=MODEL_CACHE[model_name] as PackedScene
     assert(asset!=null,"Imported fashion character missing: "+model_name)
     if asset==null:return
     var model=asset.instantiate() as Node3D
@@ -243,6 +265,20 @@ func build_avatar():
     find_meshes(model)
     if model_name.ends_with("3d"):
         for mi in imported_meshes:mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+    lia_materials=[]
+    if model_name=="lia3d":
+        for mi in imported_meshes:
+            var src=mi.get_active_material(0)
+            if src is StandardMaterial3D and src.albedo_texture!=null:
+                var sm=ShaderMaterial.new()
+                sm.shader=LIA_SHADER
+                sm.set_shader_parameter("albedo_tex",src.albedo_texture)
+                if src.normal_enabled and src.normal_texture!=null:
+                    sm.set_shader_parameter("normal_tex",src.normal_texture)
+                    sm.set_shader_parameter("use_normal",true)
+                mi.material_override=sm
+                lia_materials.append(sm)
+        set_outfit(index,false)
     if actor=="rain_trial" or actor.begins_with("cartoon_"):
         for mi in imported_meshes:
             var part=String(mi.name).to_lower()
@@ -287,9 +323,13 @@ func build_avatar():
             var ap=node as AnimationPlayer
             if ap.has_animation("idle"):
                 anim_player=ap
-                ap.get_animation("idle").loop_mode=Animation.LOOP_LINEAR
+                for loop_name in ["idle","idle2"]:
+                    if ap.has_animation(loop_name):ap.get_animation(loop_name).loop_mode=Animation.LOOP_LINEAR
                 ap.animation_finished.connect(_on_clip_finished)
-                ap.play("idle")
+                base_idle="idle"
+                ap.play(base_idle)
+                base_since=elapsed
+                next_gesture_at=elapsed+randf_range(2.0,3.2)
                 for sk in model.find_children("*","Skeleton3D",true,false):rig_bones=maxi(rig_bones,sk.get_bone_count())
                 idle_track_count=ap.get_animation("idle").get_track_count()
                 idle_playing=true
@@ -311,15 +351,93 @@ func build_avatar():
         if idle_playing:break
     assert(rig_bones>=40 and idle_playing,"Missing animated skeleton: "+model_name)
 
-func play_action(clip: String):
-    if anim_player==null or not anim_player.has_animation(clip):return
-    anim_player.play(clip,0.3)
+func play_action(clip: String, blend=0.35) -> bool:
+    if anim_player==null or not anim_player.has_animation(clip):return false
+    anim_player.play(clip,blend)
+    last_gesture=clip
+    return true
 
-func _on_clip_finished(_clip):
-    if anim_player==null:return
+# A different reaction on every tap.
+func react() -> String:
+    if anim_player==null:return ""
+    var options=[]
+    for g in GESTURES:
+        if g!=last_gesture and anim_player.has_animation(g):options.append(g)
+    if options.is_empty():return ""
+    var g=options[randi()%options.size()]
+    play_action(g,0.25)
+    return g
+
+func _on_clip_finished(clip):
+    if anim_player==null or clip in ["idle","idle2"]:return
     # Back to the natural mocap idle (weight shift, breathing, head) between gestures.
-    anim_player.play("idle",0.4)
-    idle_since=elapsed
+    anim_player.play(base_idle,0.45)
+    base_since=elapsed
+    next_gesture_at=elapsed+randf_range(3.6,6.4)
+
+func set_actor(name: String):
+    if name==actor:return
+    actor=name
+    anim_player=null
+    static_model=null
+    rig_bones=0
+    idle_playing=false
+    if is_instance_valid(avatar):
+        remove_child(avatar)
+        avatar.queue_free()
+    build_avatar()
+    avatar.rotation.y=yaw
+    entrance()
+
+func set_outfit(i: int, animated=true):
+    index=clampi(i,0,2)
+    if lia_materials.is_empty():return
+    var target_color=OUTFIT_TOPS[index]
+    var target_mix=0.0 if index==0 else 1.0
+    if outfit_tween is Tween and outfit_tween.is_valid():outfit_tween.kill()
+    if not animated:
+        for sm in lia_materials:
+            sm.set_shader_parameter("top_color",target_color)
+            sm.set_shader_parameter("top_mix",target_mix)
+        return
+    var from_color=lia_materials[0].get_shader_parameter("top_color")
+    var from_mix=float(lia_materials[0].get_shader_parameter("top_mix"))
+    if target_mix>0.0 and from_mix<0.5:from_color=target_color
+    outfit_tween=create_tween()
+    outfit_tween.tween_method(_outfit_step.bind(from_color,target_color,from_mix,target_mix),0.0,1.0,0.55).set_trans(Tween.TRANS_SINE)
+
+func _outfit_step(v: float, from_color: Color, target_color: Color, from_mix: float, target_mix: float):
+    for sm in lia_materials:
+        sm.set_shader_parameter("top_color",from_color.lerp(target_color,v))
+        sm.set_shader_parameter("top_mix",lerpf(from_mix,target_mix,v))
+
+func set_room(level: int):
+    if level==room_level and is_instance_valid(room_root):return
+    room_level=level
+    if is_instance_valid(room_root):
+        remove_child(room_root)
+        room_root.queue_free()
+    build_room()
+
+# Places the character between two rows of the view (fractions from the top), looking level.
+func frame(view: Vector2, head_frac: float, feet_frac: float, center_frac=0.5, fov=30.0, snap=false):
+    var t=tan(deg_to_rad(fov)*0.5)
+    var span=2.62/maxf(0.2,feet_frac-head_frac)
+    var d=span/(2.0*t)
+    var cy=(feet_frac-0.5)*span
+    var aspect=view.x/maxf(1.0,view.y)
+    var cx=-(center_frac-0.5)*span*aspect
+    cam_target_pos=Vector3(cx,cy,d)
+    cam_target_look=Vector3(cx,cy,0)
+    cam_target_fov=fov
+    if snap:
+        cam_pos=cam_target_pos
+        cam_look=cam_target_look
+        cam_fov=cam_target_fov
+        if camera:
+            camera.position=cam_pos
+            camera.fov=cam_fov
+            camera.look_at(cam_look)
 
 func find_meshes(n: Node):
     if n is MeshInstance3D:
@@ -332,14 +450,29 @@ func spin(delta: float):
 func _process(delta: float):
     elapsed+=delta
     if not is_instance_valid(avatar):return
-    if auto_spin:target_yaw=.13+.16*sin(elapsed*.46)
+    if auto_spin:target_yaw=.10+sway*sin(elapsed*.46)
     yaw=lerpf(yaw,target_yaw,minf(1.0,delta*5))
     avatar.rotation.y=yaw
-    if showcase and anim_player!=null and anim_player.current_animation=="idle" and elapsed-idle_since>4.5:
-        # Home screen: natural idle, then a gesture every few seconds so she never looks frozen.
-        anim_player.play(SHOWCASE[showcase_step%SHOWCASE.size()],0.4)
-        showcase_step+=1
-        idle_since=elapsed
+    if camera and (cam_pos.distance_squared_to(cam_target_pos)>1e-7 or absf(cam_fov-cam_target_fov)>0.001):
+        var k=1.0-exp(-delta*6.0)
+        cam_pos=cam_pos.lerp(cam_target_pos,k)
+        cam_look=cam_look.lerp(cam_target_look,k)
+        cam_fov=lerpf(cam_fov,cam_target_fov,k)
+        camera.position=cam_pos
+        camera.fov=cam_fov
+        camera.look_at(cam_look)
+    if anim_player!=null and anim_player.current_animation==base_idle:
+        if showcase and elapsed>=next_gesture_at:
+            # Home screen: natural idle, then a gesture every few seconds so she never looks frozen.
+            var options=[]
+            for g in GESTURES:
+                if g!=last_gesture and anim_player.has_animation(g):options.append(g)
+            if not options.is_empty():play_action(options[randi()%options.size()],0.45)
+            next_gesture_at=elapsed+30.0
+        elif elapsed-base_since>7.5 and anim_player.has_animation("idle2"):
+            base_idle="idle2" if base_idle=="idle" else "idle"
+            anim_player.play(base_idle,0.9)
+            base_since=elapsed
     if is_instance_valid(static_model):
         # Procedural idle for the sculpted cast: breathing and a gentle weight shift.
         var base=static_model.get_meta("base_scale",static_model.scale)

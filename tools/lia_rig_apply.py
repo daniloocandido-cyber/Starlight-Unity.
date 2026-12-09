@@ -2,7 +2,7 @@
 # Usage: python tools/lia_rig_apply.py <optimized.glb> tools/cast/lia_rig.npz <out.glb>
 # The skeleton and skin weights come from Miora (Tencent) auto-rigging of a lighter copy of
 # the same model; weights are transferred to the high-quality mesh by nearest point.
-import sys, json, struct, numpy as np
+import sys, io, json, struct, numpy as np
 from scipy.spatial import cKDTree
 
 def q2m(q):
@@ -65,6 +65,20 @@ def main(src, rig, out):
     for k in range(4):
         for m in range(4): np.add.at(acc, (np.arange(len(Q)), J[nn[:, k], m]), w[:, k]*Wt[nn[:, k], m])
     top = np.argsort(-acc, axis=1)[:, :4]; tw = np.take_along_axis(acc, top, 1); tw /= tw.sum(1, keepdims=True)
+    # 3.19: mark the pink top so the wardrobe can recolour it (vertex alpha 0 = top).
+    top_mask = np.zeros(len(P), bool)
+    if 'base' in tex:
+        from PIL import Image
+        im = np.asarray(Image.open(io.BytesIO(tex['base'][0])).convert('RGB')).astype(float)/255.0
+        hh, ww = im.shape[:2]
+        C = im[np.clip((UV[:, 1]*hh).astype(int), 0, hh-1), np.clip((UV[:, 0]*ww).astype(int), 0, ww-1)]
+        mx = C.max(1); mn = C.min(1); dd = mx-mn+1e-9
+        hue = np.where(mx == C[:, 0], ((C[:, 1]-C[:, 2])/dd) % 6, np.where(mx == C[:, 1], (C[:, 2]-C[:, 0])/dd+2, (C[:, 0]-C[:, 1])/dd+4))/6
+        sat = dd/(mx+1e-9)
+        yn = (P[:, 1]-lo[1])/(hi[1]-lo[1])
+        top_mask = ((hue > 0.90) | (hue < 0.015)) & (sat > 0.25) & (mx > 0.3) & (yn > 0.50) & (yn < 0.80)
+    colors = np.full((len(P), 4), 255, np.uint8); colors[top_mask, 3] = 0
+    print('STARLIGHT_LIA_TOP_MASK', int(top_mask.sum()), 'verts')
     print('STARLIGHT_LIA_TRANSFER verts', len(Q), 'tris', len(I), 'scale', round(s, 4), 'median_dist_mm', round(float(np.median(d[:, 0]))*1000, 2))
     blobs = []; views = []; accessors = []
     def add(data, target=None):
@@ -79,6 +93,8 @@ def main(src, rig, out):
     a_uv = addacc(UV.astype(np.float32), 5126, 'VEC2', 34962)
     a_j = addacc(top.astype(np.uint8), 5121, 'VEC4', 34962)
     a_w = addacc(tw.astype(np.float32), 5126, 'VEC4', 34962)
+    a_c = addacc(colors, 5121, 'VEC4', 34962)
+    accessors[a_c]['normalized'] = True
     a_i = addacc(I.reshape(-1).astype(np.uint32), 5125, 'SCALAR', 34963)
     ibm = z['ibm'].transpose(0, 2, 1).reshape(-1, 16).astype(np.float32)
     a_ibm = addacc(ibm, 5126, 'MAT4')
@@ -98,7 +114,7 @@ def main(src, rig, out):
         if key == 'base': material['pbrMetallicRoughness']['baseColorTexture'] = {'index': len(textures)-1}
         else: material['normalTexture'] = {'index': len(textures)-1}
     anims = []
-    for clip in ('idle', 'clap', 'cheer', 'wave', 'twirl'):
+    for clip in ('idle', 'idle2', 'clap', 'cheer', 'wave', 'twirl', 'pose', 'look', 'hair'):
         R = z[clip+'_R'].astype(np.float32); T = z[clip+'_T'].astype(np.float32)
         times = (np.arange(len(R))/30.0).astype(np.float32)
         a_t = addacc(times, 5126, 'SCALAR', None, True)
@@ -114,7 +130,7 @@ def main(src, rig, out):
     for k, data in enumerate(blobs):
         buf += b'\0'*((-len(buf)) % 4); views[k]['byteOffset'] = len(buf); buf += data
     buf += b'\0'*((-len(buf)) % 4)
-    prim = {'attributes': {'POSITION': a_pos, 'NORMAL': a_nor, 'TEXCOORD_0': a_uv, 'JOINTS_0': a_j, 'WEIGHTS_0': a_w}, 'indices': a_i, 'material': 0}
+    prim = {'attributes': {'POSITION': a_pos, 'NORMAL': a_nor, 'TEXCOORD_0': a_uv, 'JOINTS_0': a_j, 'WEIGHTS_0': a_w, 'COLOR_0': a_c}, 'indices': a_i, 'material': 0}
     g = {'asset': {'version': '2.0', 'generator': 'starlight-lia-rig'}, 'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': nodes,
          'meshes': [{'name': 'lia', 'primitives': [prim]}], 'skins': [{'joints': [jnode[k] for k in range(len(names))], 'inverseBindMatrices': a_ibm, 'skeleton': jnode[int(np.nonzero(parents < 0)[0][0])]}],
          'materials': [material], 'textures': textures, 'images': images, 'samplers': [{'magFilter': 9729, 'minFilter': 9987}],

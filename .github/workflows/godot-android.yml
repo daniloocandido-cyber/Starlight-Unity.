@@ -1,7 +1,7 @@
-name: Starlight Studio 3.18 - Lia rigged by Miora
+name: Starlight Studio 3.19 - Fluid stage, richer Lia animation, outfits
 on:
   push:
-    branches: [claude/starlight-3.10, claude/starlight-3.11, claude/starlight-3.12, claude/starlight-3.13, claude/starlight-3.14, claude/starlight-3.15, claude/starlight-3.16, claude/starlight-3.17, claude/starlight-3.18]
+    branches: [claude/starlight-3.10, claude/starlight-3.11, claude/starlight-3.12, claude/starlight-3.13, claude/starlight-3.14, claude/starlight-3.15, claude/starlight-3.16, claude/starlight-3.17, claude/starlight-3.18, claude/starlight-3.19]
     paths: ['game/**', 'tools/**', '.github/workflows/godot-android.yml']
   workflow_dispatch:
 permissions:
@@ -185,6 +185,8 @@ jobs:
           grep -q STARLIGHT_CARTOON_IN_GAME_PASS out/smoke.log
           grep -q STARLIGHT_HOME_CARTOON_PASS out/smoke.log
           grep -q STARLIGHT_CARTOON_CAST_PASS out/smoke.log
+          grep -q STARLIGHT_STAGE_PERSISTENT out/smoke.log
+          grep -q STARLIGHT_LIA_CLIPS out/smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/smoke.log; then exit 1; fi
       - name: Capture real desktop renderer screenshots
         shell: bash
@@ -222,8 +224,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.18.apk" 2>&1 | tee out/export.log
-          APK=out/Starlight-Studio-v3.18.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.19.apk" 2>&1 | tee out/export.log
+          APK=out/Starlight-Studio-v3.19.apk
           {
             set -x
             test -s "$APK"
@@ -239,14 +241,14 @@ jobs:
           cat out/export-checks.log
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.18-APK
-          path: out/Starlight-Studio-v3.18.apk
+          name: Starlight-Studio-3.19-APK
+          path: out/Starlight-Studio-v3.19.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.18-QA
+          name: Starlight-Studio-3.19-QA
           path: |
             out/*.log
             out/cartoon-cast-report.json
@@ -259,11 +261,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.18-build-${{ github.run_number }}"
+          TAG="v3.19-build-${{ github.run_number }}"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Starlight Studio 3.18 (build ${{ github.run_number }})" \
-            --notes "Lia nova (Hunyuan3D) com esqueleto do Miora: parada, aceno, giro, palmas e comemoração. Bianca e Helena voltam a ficar paradas, sem os bugs da 3.17. Instale por cima da versão anterior." \
-            out/Starlight-Studio-v3.18.apk
+            --title "Starlight Studio 3.19 (build ${{ github.run_number }})" \
+            --notes "3.19: palco 3D fixo (sem recarregar a Lia ao trocar de tela), câmera que desliza entre as telas, 2 paradas naturais e 7 gestos, roupas mudando a cor da blusa de novo, números animados, vibração nos toques, história com texto digitado e merge com peças voando. Instale por cima da versão anterior." \
+            out/Starlight-Studio-v3.19.apk
       - name: Push QA screenshots and logs to the qa-captures branch
         if: always()
         shell: bash
