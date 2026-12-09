@@ -46,8 +46,11 @@ if not math.isfinite(h) or h<.05:raise RuntimeError("Invalid character height")
 report["bounds"]={"min":list(lo),"max":list(hi)}
 scene.render.engine="CYCLES"
 scene.cycles.device="CPU"
-scene.cycles.samples=32
-scene.cycles.use_denoising=False
+scene.cycles.samples=48
+scene.cycles.use_adaptive_sampling=True
+scene.cycles.adaptive_threshold=.035
+# The official Blender build has OIDN; use CPU denoising for clean actual previews.
+scene.cycles.use_denoising=True
 scene.render.film_transparent=False
 scene.world=bpy.data.worlds.new("Starlight neutral preview")
 scene.world.use_nodes=True
@@ -85,15 +88,42 @@ report["renders"]=["front.png","reverse.png","face.png"];save()
 # The first export is a technical probe, not an assertion that the film rig,
 # complex UDIM skin materials or corrective drivers work in the mobile engine.
 try:
-    bpy.ops.object.select_all(action="DESELECT")
+    # Source was saved in pose mode; select_all cannot run in that context.
+    # Use the actual window/view layer and explicit data API selections.
+    window=bpy.context.window
+    if window is not None:
+        window.scene=scene
+    layer=scene.view_layers[0] if window is None else window.view_layer
+    if rig.name not in layer.objects:
+        raise RuntimeError("Rig is excluded from active view layer")
+    rig.hide_viewport=False
+    rig.hide_set(False,view_layer=layer)
+    rig.select_set(True,view_layer=layer)
+    layer.objects.active=rig
+    with bpy.context.temp_override(scene=scene,view_layer=layer,active_object=rig,object=rig,selected_objects=[rig],selected_editable_objects=[rig]):
+        if rig.mode!="OBJECT":
+            if not bpy.ops.object.mode_set.poll():raise RuntimeError("Cannot exit saved rig mode: "+rig.mode)
+            bpy.ops.object.mode_set(mode="OBJECT")
+    for o in layer.objects:
+        o.select_set(False,view_layer=layer)
+    selected=[]
     for o in meshes+[rig]:
-        o.hide_set(False);o.select_set(True)
-    bpy.context.view_layer.objects.active=rig
+        if o.name not in layer.objects:raise RuntimeError("Mesh is excluded: "+o.name)
+        o.hide_viewport=False
+        o.hide_set(False,view_layer=layer)
+        o.select_set(True,view_layer=layer)
+        selected.append(o)
+    layer.objects.active=rig
+    layer.update()
     p=out/"Rain-evaluation.glb"
     options=dict(filepath=str(p),export_format="GLB",use_selection=True,
                  export_animations=False,export_skins=True,export_morph=True,
-                 export_apply=False,export_yup=True)
-    bpy.ops.export_scene.gltf(**options)
+                 export_morph_normal=False,export_def_bones=True,
+                 export_influence_nb=4,export_all_influences=False,
+                 export_apply=False,export_yup=True,export_jpeg_quality=85,
+                 export_copyright="Rain Rig (CC) Blender Foundation | studio.blender.org; CC-BY-4.0")
+    with bpy.context.temp_override(scene=scene,view_layer=layer,active_object=rig,object=rig,selected_objects=selected,selected_editable_objects=selected):
+        bpy.ops.export_scene.gltf(**options)
     raw=p.read_bytes()
     magic,version,length=struct.unpack_from("<4sII",raw)
     n,typ=struct.unpack_from("<II",raw,12)
@@ -109,4 +139,6 @@ except Exception as e:
     report["export"]={"error":str(e)}
     traceback.print_exc()
 save()
-print("CARTOON_TECHNICAL_PREVIEW_COMPLETE",flush=True)
+if not report.get("export",{}).get("valid_weighted_glb",False):
+    raise RuntimeError("Export did not produce a valid weighted GLB; see inspection.json")
+print("CARTOON_WEIGHTED_EXPORT_PASS",flush=True)

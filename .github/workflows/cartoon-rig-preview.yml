@@ -1,8 +1,8 @@
-name: Cartoon character - Rain 3D technical preview
+name: Cartoon character - weighted GLB and Godot validation
 on:
   push:
     branches: [cartoon-model-scout]
-    paths: ['.github/workflows/cartoon-rig-preview.yml', 'tools/cartoon_rig_preview.py']
+    paths: ['.github/workflows/cartoon-rig-preview.yml', 'tools/cartoon_rig_preview.py', 'tools/cartoon_import_test.gd']
   workflow_dispatch:
 permissions:
   contents: read
@@ -61,6 +61,23 @@ jobs:
           test -s out/cartoon/inspection.json
           test -s out/cartoon/front.png
           test -s out/cartoon/face.png
+          test -s out/cartoon/Rain-evaluation.glb
+          grep -q CARTOON_WEIGHTED_EXPORT_PASS out/cartoon/blender.log
+      - name: Import real weighted GLB into Godot 4.5.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/cartoon-godot
+          curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o /tmp/cartoon-godot/editor.zip
+          unzip -q /tmp/cartoon-godot/editor.zip -d /tmp/cartoon-godot
+          G=/tmp/cartoon-godot/Godot_v4.5.1-stable_linux.x86_64
+          "$G" --version
+          printf '%s\n' 'config_version=5' '[application]' 'config/name="Starlight Cartoon Probe"' '[rendering]' 'renderer/rendering_method="gl_compatibility"' > /tmp/cartoon-godot/project.godot
+          cp tools/cartoon_import_test.gd /tmp/cartoon-godot/probe.gd
+          "$G" --headless --path /tmp/cartoon-godot --script probe.gd -- "$GITHUB_WORKSPACE/out/cartoon/Rain-evaluation.glb" "$GITHUB_WORKSPACE/out/cartoon/godot-inspection.json" 2>&1 | tee out/cartoon/godot.log
+          grep -q CARTOON_GODOT_IMPORT_PASS out/cartoon/godot.log
+          test -s out/cartoon/godot-inspection.json
+          if grep -E 'SCRIPT ERROR|Parse Error' out/cartoon/godot.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
