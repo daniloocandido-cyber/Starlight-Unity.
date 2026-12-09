@@ -1,0 +1,52 @@
+name: Starlight cartoon - mobile textures and first facial animation
+on:
+  push:
+    branches: [cartoon-model-scout]
+    paths: ['.github/workflows/cartoon-mobile-animation.yml', 'tools/cartoon_mobile_prepare.py', 'tools/cartoon_face_test.gd']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Rain-cartoon-technical-preview
+          run-id: 48202835941
+          github-token: ${{ github.token }}
+          path: /tmp/cartoon-source
+      - name: Resize textures and author a real GLB facial clip
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/cartoon-mobile
+          python3 -m venv /tmp/cartoon-venv
+          /tmp/cartoon-venv/bin/pip install --disable-pip-version-check Pillow==11.3.0
+          cp /tmp/cartoon-source/LICENSE.txt out/cartoon-mobile/LICENSE.txt
+          /tmp/cartoon-venv/bin/python tools/cartoon_mobile_prepare.py /tmp/cartoon-source/Rain-evaluation.glb out/cartoon-mobile/Rain-mobile-face-test.glb
+      - name: Validate actual facial animation in Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/cartoon-godot
+          curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o /tmp/cartoon-godot/editor.zip
+          unzip -q /tmp/cartoon-godot/editor.zip -d /tmp/cartoon-godot
+          G=/tmp/cartoon-godot/Godot_v4.5.1-stable_linux.x86_64
+          printf '%s\n' 'config_version=5' '[application]' 'config/name="Starlight Cartoon Mobile Test"' '[rendering]' 'renderer/rendering_method="gl_compatibility"' > /tmp/cartoon-godot/project.godot
+          cp tools/cartoon_face_test.gd /tmp/cartoon-godot/probe.gd
+          "$G" --headless --path /tmp/cartoon-godot --script probe.gd -- "$GITHUB_WORKSPACE/out/cartoon-mobile/Rain-mobile-face-test.glb" "$GITHUB_WORKSPACE/out/cartoon-mobile/animation-inspection.json" 2>&1 | tee out/cartoon-mobile/godot.log
+          grep -q CARTOON_FACE_ANIMATION_PASS out/cartoon-mobile/godot.log
+          test -s out/cartoon-mobile/animation-inspection.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Starlight-cartoon-mobile-face-test
+          path: out/cartoon-mobile/
+          if-no-files-found: warn
+          retention-days: 14
