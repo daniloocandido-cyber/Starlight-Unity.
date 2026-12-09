@@ -23,6 +23,7 @@ namespace Starlight.Reboot
             if(kind=="dark") {top=Hex(0x5D3145);bottom=Hex(0x311827);line=Hex(0xC9A26A);}
             if(kind=="cell") {top=Hex(0xFFF9EC);bottom=Hex(0xF0D9BE);line=Hex(0xD7B08D);}
             if(kind=="selected") {top=Hex(0xFFEDB5);bottom=Hex(0xE9AE57);line=Hex(0xB36B2F);}
+            if(kind=="match") {top=Hex(0xE9FFE6);bottom=Hex(0xA9DDA3);line=Hex(0x5E9E5A);}
             var px=new Color[n*n];
             for(int y=0;y<n;y++)for(int x=0;x<n;x++){
                 float dx=Mathf.Max(Mathf.Abs(x-63.5f)-38,0);

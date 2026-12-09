@@ -12,6 +12,16 @@ Base nova, em Unity 6000.3.0f1, Android em retrato.
 - Sem glTFast, importação dinâmica de modelos, pacotes gráficos externos ou manipulação de shaders.
 - Nenhum arquivo do Hollywood Merge foi utilizado. Os prints orientam apenas o tipo de experiência.
 
+## Fase 1 (merge)
+
+- Arrastar e soltar peças no tabuleiro (o toque continua funcionando). Ao arrastar, as peças iguais ficam verdes.
+- Combinar troca de lugar quando as peças são diferentes.
+- Animação de "pulo" quando uma peça nasce ou é combinada.
+- Energia recarrega sozinha: +1 a cada 90 s até 100, inclusive com o jogo fechado. O contador mostra o tempo para a próxima.
+- Três pedidos de clientes ao mesmo tempo, com itens de nível 2 a 6 e recompensas que crescem com o nível. O pedido fica dourado quando a peça já está no tabuleiro.
+- O gerador tem 12% de chance de criar uma peça de nível 2.
+- Saves antigos continuam funcionando (os pedidos novos são criados na primeira abertura).
+
 ## Limites e origem da arte
 
 A imagem original de Lia já pertencente ao Starlight foi preservada exclusivamente como arte de apresentação, sob o novo caminho Art/LiaAurora. O menu é ilustrado (2D com aparência de render 3D), não uma personagem 3D animável. Os modelos, os scripts e os cenários procedurais anteriores não foram mantidos. Uma nova personagem 3D rigada e roupas intercambiáveis exigem uma etapa própria de produção de assets.

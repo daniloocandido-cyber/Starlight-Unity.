@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 using UnityEngine.Events;
+using Random = UnityEngine.Random;
 
 namespace Starlight.Reboot
 {
@@ -13,9 +14,14 @@ namespace Starlight.Reboot
             public int coins=250, energy=60, stars=8, delivered=0, chapter=0, line=0;
             public bool favorite=false, storyReward=false;
             public int[] board=new int[56];
+            public int[] orders=new int[3];
+            public long energyClock=0;
         }
         enum Page { Home, Orders, Looks, Story }
         const string SaveKey="Starlight.Reboot.1";
+        const int MaxEnergy=100;
+        const int RegenSeconds=90;
+        static readonly int[] OrderCoins={0,0,15,30,55,90,140};
         static readonly string[] ItemNames={"","Carretel","Tecido","Laço","Kit de costura","Bolsa","Vestido"};
         static readonly string[] ItemArt={"","spool","fabric","bow","kit","bag","dress"};
         static readonly string[] StoryLines={
@@ -33,6 +39,14 @@ namespace Starlight.Reboot
         string message="";
         Rect lastSafe;
         int lastW,lastH;
+        // Fase 1: arrastar, animações e energia
+        Image[] cellImages=new Image[56];
+        Image[] cellIcons=new Image[56];
+        int popCell=-1;
+        int dragFrom=-1;
+        RectTransform ghost;
+        Text energyAmount, energyLabel;
+        float clockTimer;
         static Color Cream=>StudioSkin.Cream;
         static Color Ink=>StudioSkin.Ink;
         static Color Gold=>StudioSkin.Gold;
@@ -61,6 +75,9 @@ namespace Starlight.Reboot
                 var es=new GameObject("Studio touch",typeof(EventSystem),typeof(StandaloneInputModule));
                 es.transform.SetParent(transform,false);
             }
+            // Evita que um toque rápido seja entendido como arrastar em telas de alta densidade.
+            var esys=FindFirstObjectByType<EventSystem>();
+            if(esys!=null)esys.pixelDragThreshold=Mathf.Max(18,(int)(Screen.dpi/12f));
             var obj=new GameObject("Studio native UI",typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster));
             obj.transform.SetParent(transform,false);
             var canvas=obj.GetComponent<Canvas>();canvas.renderMode=RenderMode.ScreenSpaceOverlay;
@@ -78,7 +95,33 @@ namespace Starlight.Reboot
         void Update()
         {
             if(lastW!=Screen.width || lastH!=Screen.height || lastSafe!=Screen.safeArea)ApplySafeArea();
-            if(Input.GetKeyDown(KeyCode.Escape) && page!=Page.Home)Navigate(Page.Home);
+            if(Input.GetKeyDown(KeyCode.Escape) && page!=Page.Home && dragFrom<0)Navigate(Page.Home);
+            clockTimer+=Time.unscaledDeltaTime;
+            if(clockTimer>=1f){clockTimer=0;TickEnergy();}
+        }
+        static long Now(){return DateTimeOffset.UtcNow.ToUnixTimeSeconds();}
+        void TickEnergy()
+        {
+            long now=Now();
+            if(save.energyClock<=0 || save.energyClock>now)save.energyClock=now;
+            if(save.energy>=MaxEnergy){save.energyClock=now;UpdateEnergyText(now);return;}
+            long gained=(now-save.energyClock)/RegenSeconds;
+            if(gained>0)
+            {
+                save.energy=(int)Mathf.Min(MaxEnergy,save.energy+gained);
+                save.energyClock+=gained*RegenSeconds;
+                Persist();
+            }
+            UpdateEnergyText(now);
+        }
+        void UpdateEnergyText(long now)
+        {
+            if(energyAmount!=null)energyAmount.text=save.energy.ToString();
+            if(energyLabel==null)return;
+            if(save.energy>=MaxEnergy){energyLabel.text="Energia cheia";return;}
+            long left=RegenSeconds-(now-save.energyClock);
+            if(left<0)left=0;
+            energyLabel.text="+1 em "+(left/60)+":"+(left%60).ToString("00");
         }
         void ApplySafeArea()
         {
@@ -97,7 +140,12 @@ namespace Starlight.Reboot
                 int[] starter={1,1,2,2,1,0,3,2,1,0,1,2,0,0,1,1,3,0,1,0,2};
                 Array.Copy(starter,save.board,starter.Length);
             }
-            save.coins=Mathf.Max(0,save.coins);save.energy=Mathf.Clamp(save.energy,0,100);
+            if(save.orders==null || save.orders.Length!=3)save.orders=new int[3];
+            for(int k=0;k<3;k++)if(save.orders[k]<2 || save.orders[k]>6)save.orders[k]=NewOrder();
+            // Pedidos iniciais mais fáceis para quem está começando.
+            if(save.delivered==0 && save.orders[0]>3)save.orders[0]=2;
+            if(save.energyClock<=0)save.energyClock=Now();
+            save.coins=Mathf.Max(0,save.coins);save.energy=Mathf.Clamp(save.energy,0,MaxEnergy+50);
             save.stars=Mathf.Max(0,save.stars);save.line=Mathf.Clamp(save.line,0,StoryLines.Length-1);
         }
         void Persist(){PlayerPrefs.SetString(SaveKey,JsonUtility.ToJson(save));PlayerPrefs.Save();}
@@ -105,6 +153,12 @@ namespace Starlight.Reboot
         void OnApplicationQuit(){Persist();}
         void Navigate(Page p){page=p;selected=-1;message="";Draw();}
         void Changed(string text){message=text;Persist();Draw();}
+        static int NewOrder()
+        {
+            float r=Random.value;
+            if(r<.25f)return 2; if(r<.55f)return 3; if(r<.80f)return 4; if(r<.93f)return 5; return 6;
+        }
+        static int OrderStars(int level){return level>=5?3:level>=3?2:1;}
 
         // Absolute design positions are converted into anchors; the safe-area layout scales on tall phones.
         RectTransform RectAt(Transform parent,string name,float x,float y,float w,float h)
@@ -137,8 +191,8 @@ namespace Starlight.Reboot
             t.resizeTextForBestFit=true;t.resizeTextMinSize=Mathf.Max(15,size-12);t.resizeTextMaxSize=size;
             t.horizontalOverflow=HorizontalWrapMode.Wrap;t.verticalOverflow=VerticalWrapMode.Truncate;t.raycastTarget=false;return t;
         }
-        void Icon(Transform parent,string art,float x,float y,float w,float h)
-        {var i=ImageAt(parent,"Original "+art,x,y,w,h,Color.white,skin.Icon(art));i.preserveAspect=true;}
+        Image Icon(Transform parent,string art,float x,float y,float w,float h)
+        {var i=ImageAt(parent,"Original "+art,x,y,w,h,Color.white,skin.Icon(art));i.preserveAspect=true;return i;}
         void MakeButton(Image image,UnityAction act)
         {
             image.raycastTarget=true;var button=image.gameObject.AddComponent<Button>();button.targetGraphic=image;
@@ -162,12 +216,17 @@ namespace Starlight.Reboot
         {
             if(screen!=null){screen.gameObject.SetActive(false);Destroy(screen.gameObject);}
             screen=RectAt(safe,page.ToString(),0,0,1,1);
+            energyAmount=null;energyLabel=null;
+            Array.Clear(cellImages,0,cellImages.Length);Array.Clear(cellIcons,0,cellIcons.Length);
             if(page==Page.Home)Home();
             else if(page==Page.Orders)Orders();
             else if(page==Page.Looks)Looks();
             else Story();
             Top();
             Navigation();
+            if(popCell>=0 && popCell<cellIcons.Length && cellIcons[popCell]!=null)cellIcons[popCell].gameObject.AddComponent<Pop>();
+            popCell=-1;
+            UpdateEnergyText(Now());
         }
         void Top()
         {
@@ -175,16 +234,18 @@ namespace Starlight.Reboot
             var brand=Label(screen,"Brand","S T A R L I G H T",60,25,960,80,59,Cream,TextAnchor.MiddleCenter,true);
             var outline=brand.gameObject.AddComponent<Outline>();outline.effectColor=new Color(.19f,.07f,.09f,.75f);outline.effectDistance=new Vector2(1,-2);
             Label(screen,"Sub brand","A T E L I Ê   A U R O R A",80,100,920,43,25,Gold,TextAnchor.MiddleCenter,true);
-            Counter("energy",save.energy,"Energia",36);
+            var energyTexts=Counter("energy",save.energy,"Energia",36);
+            energyLabel=energyTexts[0];energyAmount=energyTexts[1];
             Counter("coin",save.coins,"Moedas",377);
             Counter("star",save.stars,"Estrelas",718);
         }
-        void Counter(string icon,int value,string label,float x)
+        Text[] Counter(string icon,int value,string label,float x)
         {
             var p=Panel(screen,label,x,155,326,91,"dark");
             Icon(p.transform,icon,.025f,.06f,.29f,.88f);
-            LabelRelative(p.transform,label,label,.34f,.08f,.63f,.31f,22,Gold,TextAnchor.MiddleLeft);
-            LabelRelative(p.transform,"Amount",value.ToString("N0",System.Globalization.CultureInfo.GetCultureInfo("pt-BR")),.34f,.36f,.63f,.59f,39,Cream,TextAnchor.MiddleLeft,true);
+            var a=LabelRelative(p.transform,label,label,.34f,.08f,.63f,.31f,22,Gold,TextAnchor.MiddleLeft);
+            var b=LabelRelative(p.transform,"Amount",value.ToString("N0",System.Globalization.CultureInfo.GetCultureInfo("pt-BR")),.34f,.36f,.63f,.59f,39,Cream,TextAnchor.MiddleLeft,true);
+            return new[]{a,b};
         }
         void Navigation()
         {
@@ -227,20 +288,18 @@ namespace Starlight.Reboot
         {
             ImageAt(screen,"Board backdrop",0,0,1,1,StudioSkin.Hex(0x562D43));
             Label(screen,"Page heading","PEDIDOS DO ATELIÊ",55,268,970,77,48,Cream,TextAnchor.MiddleLeft,true);
-            var order=Panel(screen,"Client order",34,350,1012,168,"cream");
-            Icon(order.transform,"kit",.03f,.06f,.16f,.85f);
-            LabelRelative(order.transform,"Order","Kit de costura",.22f,.08f,.55f,.35f,39,Ink,TextAnchor.MiddleLeft,true);
-            LabelRelative(order.transform,"Reward","Recompensa: 40 moedas + 2 estrelas",.22f,.50f,.56f,.37f,24,Ink,TextAnchor.MiddleLeft);
-            var deliver=ImageAt(order.transform,"Deliver",.77f,.17f,.20f,.66f,Color.white,skin.Panel("wine"));
-            deliver.type=Image.Type.Sliced;MakeButton(deliver,Deliver);
-            LabelRelative(deliver.transform,"Deliver text","Entregar",.02f,0,.96f,1,28,Cream,TextAnchor.MiddleCenter,true);
+            for(int k=0;k<3;k++)OrderCard(k);
             Panel(screen,"Board gold frame",24,537,1032,1034,"gold");
+            int selectedValue=selected>=0?save.board[selected]:0;
             for(int i=0;i<save.board.Length;i++)
             {
                 int idx=i;int v=Mathf.Clamp(save.board[i],0,6);int col=i%7,row=i/7;
-                var cell=Panel(screen,"Cell "+i,38+col*144,551+row*126,138,120,selected==i?"selected":"cell",false);
+                string style=selected==i?"selected":(selectedValue>0 && selectedValue<6 && v==selectedValue?"match":"cell");
+                var cell=Panel(screen,"Cell "+i,38+col*144,551+row*126,138,120,style,false);
                 MakeButton(cell,()=>TapCell(idx));
-                if(v>0){Icon(cell.transform,ItemArt[v],.08f,.01f,.84f,.82f);
+                var drag=cell.gameObject.AddComponent<CellDrag>();drag.game=this;drag.index=idx;
+                cellImages[i]=cell;
+                if(v>0){cellIcons[i]=Icon(cell.transform,ItemArt[v],.08f,.01f,.84f,.82f);
                     LabelRelative(cell.transform,"Level",v.ToString(),.69f,.69f,.27f,.28f,22,Ink,TextAnchor.MiddleCenter,true);}
             }
             string current=selected>=0 && save.board[selected]>0?ItemNames[Mathf.Clamp(save.board[selected],1,6)]:"Toque em duas peças iguais para combinar.";
@@ -255,7 +314,10 @@ namespace Starlight.Reboot
             if(save.energy==0){Changed("Sem energia.");return;}
             int empty=Array.FindIndex(save.board,x=>x==0);
             if(empty<0){Changed("Tabuleiro cheio. Combine peças.");return;}
-            save.board[empty]=1;save.energy--;selected=empty;Changed("Novo carretel no tabuleiro.");
+            if(save.energy>=MaxEnergy)save.energyClock=Now();
+            int lvl=Random.value<.12f?2:1;
+            save.board[empty]=lvl;save.energy--;selected=-1;popCell=empty;
+            Changed(lvl==2?"Sorte! Saiu um tecido.":"Novo carretel no tabuleiro.");
         }
         void TapCell(int i)
         {
@@ -263,16 +325,82 @@ namespace Starlight.Reboot
             if(selected==i){selected=-1;message="";Draw();return;}
             if(selected<0){if(save.board[i]>0){selected=i;message="";Draw();}return;}
             int a=save.board[selected],b=save.board[i];
-            if(a>0&&b==0){save.board[i]=a;save.board[selected]=0;selected=i;Changed("Peça movida.");return;}
-            if(a>0&&a==b&&b<6){save.board[i]=b+1;save.board[selected]=0;selected=i;Changed("Combinação! "+ItemNames[b+1]);return;}
-            selected=i;message="Selecione outra peça do mesmo nível.";Draw();
+            if(a>0&&(b==0||(a==b&&b<6))){MovePiece(selected,i);return;}
+            if(save.board[i]>0){selected=i;message="";Draw();return;}
+            selected=-1;message="";Draw();
         }
-        void Deliver()
+        // Move, combina ou troca duas casas (usado por toque e por arrastar).
+        void MovePiece(int from,int to)
         {
-            int i=Array.FindIndex(save.board,x=>x>=4);
-            if(i<0){Changed("Crie um kit de costura de nível 4.");return;}
-            save.board[i]=0;save.coins+=40;save.stars+=2;save.delivered++;save.energy=Mathf.Min(100,save.energy+4);selected=-1;
-            Changed("Pedido entregue! +40 moedas e +2 estrelas.");
+            int a=save.board[from],b=save.board[to];
+            if(a<=0 || from==to){selected=-1;Draw();return;}
+            if(b==0){save.board[to]=a;save.board[from]=0;selected=-1;Changed("");return;}
+            if(a==b && b<6)
+            {
+                save.board[to]=b+1;save.board[from]=0;selected=-1;popCell=to;
+                Changed(b+1==6?"Peça máxima! "+ItemNames[6]+" pronto.":"Combinação! "+ItemNames[b+1]);
+                return;
+            }
+            save.board[to]=a;save.board[from]=b;selected=-1;Changed("");
+        }
+        // ---- Arrastar e soltar ----
+        internal void BeginDrag(int index,PointerEventData e)
+        {
+            if(index<0 || index>=save.board.Length || save.board[index]<=0 || cellImages[index]==null)return;
+            dragFrom=index;selected=-1;
+            int v=save.board[index];
+            var src=cellImages[index].rectTransform;
+            ghost=new GameObject("Drag ghost",typeof(RectTransform)).GetComponent<RectTransform>();
+            ghost.SetParent(root,false);
+            ghost.anchorMin=ghost.anchorMax=new Vector2(.5f,.5f);
+            ghost.sizeDelta=src.rect.size*1.15f;
+            var gi=ghost.gameObject.AddComponent<Image>();gi.sprite=skin.Icon(ItemArt[v]);gi.preserveAspect=true;gi.raycastTarget=false;
+            ghost.SetAsLastSibling();
+            if(cellIcons[index]!=null)cellIcons[index].color=new Color(1,1,1,.3f);
+            for(int i=0;i<save.board.Length;i++)
+                if(i!=index && v<6 && save.board[i]==v && cellImages[i]!=null)cellImages[i].sprite=skin.Panel("match");
+            MoveGhost(e);
+        }
+        internal void Dragging(PointerEventData e){if(dragFrom>=0)MoveGhost(e);}
+        void MoveGhost(PointerEventData e)
+        {
+            if(ghost==null)return;
+            Vector2 local;
+            if(RectTransformUtility.ScreenPointToLocalPointInRectangle(root,e.position,null,out local))ghost.anchoredPosition=local+new Vector2(0,40);
+        }
+        internal void EndDrag(PointerEventData e)
+        {
+            if(dragFrom<0)return;
+            int from=dragFrom;dragFrom=-1;
+            if(ghost!=null){Destroy(ghost.gameObject);ghost=null;}
+            int target=-1;
+            var hit=e.pointerCurrentRaycast.gameObject;
+            if(hit!=null){var cd=hit.GetComponentInParent<CellDrag>();if(cd!=null)target=cd.index;}
+            if(target>=0 && target!=from)MovePiece(from,target);
+            else Draw();
+        }
+        void OrderCard(int k)
+        {
+            int level=save.orders[k];
+            bool ready=Array.IndexOf(save.board,level)>=0;
+            var card=Panel(screen,"Client order "+k,34+k*341,350,330,172,ready?"selected":"cream");
+            Icon(card.transform,ItemArt[level],.05f,.06f,.36f,.58f);
+            LabelRelative(card.transform,"Order name",ItemNames[level],.42f,.07f,.55f,.30f,27,Ink,TextAnchor.MiddleLeft,true);
+            LabelRelative(card.transform,"Order reward","+"+OrderCoins[level]+" moedas\n+"+OrderStars(level)+" estrelas",.42f,.36f,.55f,.30f,19,Ink,TextAnchor.UpperLeft);
+            var btn=ImageAt(card.transform,"Deliver "+k,.05f,.68f,.90f,.26f,Color.white,skin.Panel(ready?"gold":"wine"));
+            btn.type=Image.Type.Sliced;int slot=k;MakeButton(btn,()=>Deliver(slot));
+            LabelRelative(btn.transform,"Deliver text",ready?"ENTREGAR":"Nível "+level,.02f,0,.96f,1,24,ready?Ink:Cream,TextAnchor.MiddleCenter,true);
+        }
+        void Deliver(int slot)
+        {
+            int level=save.orders[slot];
+            int i=Array.IndexOf(save.board,level);
+            if(i<0){Changed("Combine peças até criar: "+ItemNames[level]+" (nível "+level+").");return;}
+            int coins=OrderCoins[level],stars=OrderStars(level);
+            save.board[i]=0;save.coins+=coins;save.stars+=stars;save.delivered++;
+            save.energy=Mathf.Min(MaxEnergy+50,save.energy+2);selected=-1;
+            save.orders[slot]=NewOrder();
+            Changed("Pedido entregue! +"+coins+" moedas e +"+stars+" estrelas.");
         }
         void Looks()
         {
@@ -304,6 +432,30 @@ namespace Starlight.Reboot
                 save.storyReward=true;save.chapter=1;save.coins+=25;Persist();Navigate(Page.Orders);
             });
             LabelRelative(next.transform,"Continue label",save.storyReward?"VOLTAR AOS PEDIDOS":save.line==StoryLines.Length-1?"COMEÇAR A COLEÇÃO":"CONTINUAR",.03f,.02f,.94f,.96f,33,Cream,TextAnchor.MiddleCenter,true);
+        }
+    }
+
+    // Liga cada casa do tabuleiro ao arrastar e soltar.
+    internal sealed class CellDrag : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+    {
+        internal StudioGame game;
+        internal int index;
+        public void OnBeginDrag(PointerEventData e){if(game!=null)game.BeginDrag(index,e);}
+        public void OnDrag(PointerEventData e){if(game!=null)game.Dragging(e);}
+        public void OnEndDrag(PointerEventData e){if(game!=null)game.EndDrag(e);}
+    }
+    // Pequena animação de "pulo" quando uma peça nasce ou é combinada.
+    internal sealed class Pop : MonoBehaviour
+    {
+        float t;
+        void Awake(){transform.localScale=Vector3.one*1.4f;}
+        void Update()
+        {
+            t+=Time.unscaledDeltaTime;
+            float k=Mathf.Clamp01(t/.3f);
+            float ease=1f-(1f-k)*(1f-k);
+            transform.localScale=Vector3.one*Mathf.LerpUnclamped(1.4f,1f,ease);
+            if(k>=1f){transform.localScale=Vector3.one;Destroy(this);}
         }
     }
 }
