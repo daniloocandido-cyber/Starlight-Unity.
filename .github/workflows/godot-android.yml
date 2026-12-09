@@ -238,14 +238,20 @@ jobs:
         run: |
           set -euo pipefail
           godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.10.apk" 2>&1 | tee out/export.log
-          test -s out/Starlight-Studio-v3.10.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v3.10.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v3.10.apk
-          unzip -l out/Starlight-Studio-v3.10.apk | grep 'lib/arm64-v8a/libstudio'
-          unzip -tq out/Starlight-Studio-v3.10.apk
-          if unzip -Z1 out/Starlight-Studio-v3.10.apk | grep -E '/(lia_[012]|bianca|helena)\.glb(\.|$)'; then echo "Legacy character in APK"; exit 1; fi
-          sha256sum out/Starlight-Studio-v3.10.apk
-          ls -lh out/Starlight-Studio-v3.10.apk
+          APK=out/Starlight-Studio-v3.10.apk
+          {
+            set -x
+            test -s "$APK"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -20
+            unzip -l "$APK" | grep 'lib/arm64-v8a/libstudio'
+            unzip -tq "$APK"
+            if unzip -Z1 "$APK" | grep -E '/(lia_[012]|bianca|helena)\.glb(\.|$)'; then echo "Legacy character in APK"; exit 1; fi
+            sha256sum "$APK"
+            ls -lh "$APK"
+            set +x
+          } > out/export-checks.log 2>&1 || { cat out/export-checks.log; exit 1; }
+          cat out/export-checks.log
       - uses: actions/upload-artifact@v4
         with:
           name: Starlight-Studio-3.10-APK
