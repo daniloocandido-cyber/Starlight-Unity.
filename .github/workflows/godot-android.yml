@@ -47,20 +47,32 @@ jobs:
       - name: Install official Blender 4.5.3 (with OpenImageDenoise)
         timeout-minutes: 30
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p /tmp/blender-dl && cd /tmp/blender-dl
           exec > >(tee "$GITHUB_WORKSPACE/out/blender-install.log") 2>&1
-          base=https://download.blender.org/release/Blender4.5
+          F=blender-4.5.3-linux-x64.tar.xz
           ok=0
-          for attempt in 1 2 3 4; do
-            curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 "$base/blender-4.5.3.sha256" -o blender-4.5.3.sha256 || { sleep 15; continue; }
-            if [ -f blender-4.5.3-linux-x64.tar.xz ] && grep 'blender-4.5.3-linux-x64.tar.xz$' blender-4.5.3.sha256 | sha256sum -c -; then ok=1; break; fi
-            rm -f blender-4.5.3-linux-x64.tar.xz
-            curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 "$base/blender-4.5.3-linux-x64.tar.xz" -o blender-4.5.3-linux-x64.tar.xz || { sleep 15; continue; }
-            if grep 'blender-4.5.3-linux-x64.tar.xz$' blender-4.5.3.sha256 | sha256sum -c -; then ok=1; break; fi
-            echo "checksum mismatch on attempt $attempt"; sleep 10
-          done
+          # 1) permanent copy kept as a release in this repository (no rate limits)
+          if gh release download blender-4.5.3 --repo "$GITHUB_REPOSITORY" -p "$F" -p blender-4.5.3.sha256 --clobber; then
+            grep "$F\$" blender-4.5.3.sha256 | sha256sum -c - && ok=1
+          fi
+          # 2) official site and mirrors
+          if [ "$ok" != 1 ]; then
+            for base in https://download.blender.org/release/Blender4.5 https://mirrors.ocf.berkeley.edu/blender/release/Blender4.5 https://ftp.halifax.rwth-aachen.de/blender/release/Blender4.5 https://mirror.clarkson.edu/blender/release/Blender4.5; do
+              rm -f "$F" blender-4.5.3.sha256
+              curl --fail --location --retry 3 --retry-all-errors --connect-timeout 30 "$base/blender-4.5.3.sha256" -o blender-4.5.3.sha256 || continue
+              curl --fail --location --retry 3 --retry-all-errors --connect-timeout 30 "$base/$F" -o "$F" || continue
+              if grep "$F\$" blender-4.5.3.sha256 | sha256sum -c -; then ok=1; echo "downloaded from $base"; break; fi
+            done
+            if [ "$ok" = 1 ]; then
+              gh release create blender-4.5.3 --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
+                --title "Blender 4.5.3 (build tool cache)" --notes "Official Blender 4.5.3 Linux build (GPL), cached to avoid download limits in CI." \
+                "$F" blender-4.5.3.sha256 || true
+            fi
+          fi
           test "$ok" = 1
           tar -xf blender-4.5.3-linux-x64.tar.xz -C /tmp
           sudo apt-get install -y -qq --no-install-recommends libxi6 libxkbcommon0 libsm6 libxxf86vm1 libxfixes3 libxrender1 libgl1 >/dev/null || true
