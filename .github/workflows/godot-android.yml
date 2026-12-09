@@ -1,7 +1,7 @@
-name: Starlight Studio 3.12 - New painted cast
+name: Starlight Studio 3.13 - Sharp 3D
 on:
   push:
-    branches: [claude/starlight-3.10, claude/starlight-3.11, claude/starlight-3.12]
+    branches: [claude/starlight-3.10, claude/starlight-3.11, claude/starlight-3.12, claude/starlight-3.13]
     paths: ['game/**', 'tools/**', '.github/workflows/godot-android.yml']
   workflow_dispatch:
 permissions:
@@ -201,8 +201,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.12.apk" 2>&1 | tee out/export.log
-          APK=out/Starlight-Studio-v3.12.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.13.apk" 2>&1 | tee out/export.log
+          APK=out/Starlight-Studio-v3.13.apk
           {
             set -x
             test -s "$APK"
@@ -218,14 +218,14 @@ jobs:
           cat out/export-checks.log
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.12-APK
-          path: out/Starlight-Studio-v3.12.apk
+          name: Starlight-Studio-3.13-APK
+          path: out/Starlight-Studio-v3.13.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.12-QA
+          name: Starlight-Studio-3.13-QA
           path: |
             out/*.log
             out/cartoon-cast-report.json
@@ -238,11 +238,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.12-build-${{ github.run_number }}"
+          TAG="v3.13-build-${{ github.run_number }}"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Starlight Studio 3.12 (build ${{ github.run_number }})" \
-            --notes "Novo elenco: Lia esculpida no Meshy e pintada a partir do conceito, Bianca e Helena derivadas dela. Instale por cima da versão anterior." \
-            out/Starlight-Studio-v3.12.apk
+            --title "Starlight Studio 3.13 (build ${{ github.run_number }})" \
+            --notes "Personagens renderizados na resolução real da tela, sem redução de detalhe, e rosto mais nítido. Instale por cima da versão anterior." \
+            out/Starlight-Studio-v3.13.apk
       - name: Push QA screenshots and logs to the qa-captures branch
         if: always()
         shell: bash

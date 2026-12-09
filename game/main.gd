@@ -261,6 +261,27 @@ func button(parent: Node,r: Rect2,txt: String,icon: String,act: Callable,primary
     b.button_up.connect(func():press_animation(b,false))
     return b
 
+# 3.13: render 3D at the device's real pixel density, then draw it 1:1 in the UI.
+func view3d(parent: Node,r: Rect2) -> SubViewport:
+    var f=1.0
+    if is_inside_tree():
+        f=clampf(float(get_window().size.x)/720.0*scale_ui,1.0,2.5)
+    var vp=SubViewport.new()
+    vp.size=Vector2i(int(r.size.x*f),int(r.size.y*f))
+    vp.own_world_3d=true
+    vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+    vp.msaa_3d=Viewport.MSAA_4X
+    vp.screen_space_aa=Viewport.SCREEN_SPACE_AA_FXAA
+    vp.mesh_lod_threshold=0.0
+    parent.add_child(vp)
+    var view=TextureRect.new()
+    view.texture=vp.get_texture()
+    view.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+    view.stretch_mode=TextureRect.STRETCH_SCALE
+    view.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    place(view,parent,r)
+    return vp
+
 func sound(name: String):
     if qa:return
     audio.stream=load("res://art/"+name+".wav")
@@ -325,16 +346,7 @@ func background(hero=false):
             var speaker=SPEAKERS[mini(12,core.story())]
             if speaker=="BIANCA":actor="bianca"
             elif speaker=="HELENA":actor="helena"
-        var sc=SubViewportContainer.new()
-        sc.stretch=true
-        sc.mouse_filter=Control.MOUSE_FILTER_IGNORE
-        place(sc,scene,Rect2(0,150,720,maxf(400,h-260)))
-        var vp=SubViewport.new()
-        vp.size=Vector2i(720,int(maxf(400,h-260)))
-        vp.own_world_3d=true
-        vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
-        vp.msaa_3d=Viewport.MSAA_4X
-        sc.add_child(vp)
+        var vp=view3d(scene,Rect2(0,150,720,maxf(400,h-260)))
         var model_view=Wardrobe.new()
         model_view.actor=actor+"3d"
         active_hero_view=model_view
@@ -704,16 +716,7 @@ func looks():
     var view_h=minf(625,maxf(280,h-620))
     showroom_rect=Rect2(24,254,672,view_h)
     panel(scene,Rect2(16,246,688,view_h+16),GOLD,Color("#fbe5b3"),20,true)
-    var sc=SubViewportContainer.new()
-    sc.stretch=true
-    sc.mouse_filter=Control.MOUSE_FILTER_IGNORE
-    place(sc,scene,showroom_rect)
-    var vp=SubViewport.new()
-    vp.size=Vector2i(672,int(view_h))
-    vp.own_world_3d=true
-    vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
-    vp.msaa_3d=Viewport.MSAA_4X
-    sc.add_child(vp)
+    var vp=view3d(scene,showroom_rect)
     showroom=Showroom.new()
     showroom.index=core.look()
     vp.add_child(showroom)
@@ -742,16 +745,7 @@ func wardrobe_page():
     var view_h=maxf(280,h-590.0)
     showroom_rect=Rect2(18,220,684,view_h)
     panel(scene,Rect2(10,212,700,view_h+16),CREAM,Color("#d9c2e0"),22,true)
-    var sc=SubViewportContainer.new()
-    sc.stretch=true
-    sc.mouse_filter=Control.MOUSE_FILTER_IGNORE
-    place(sc,scene,showroom_rect)
-    var vp=SubViewport.new()
-    vp.size=Vector2i(684,int(view_h))
-    vp.own_world_3d=true
-    vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
-    vp.msaa_3d=Viewport.MSAA_4X
-    sc.add_child(vp)
+    var vp=view3d(scene,showroom_rect)
     showroom=Wardrobe.new()
     showroom.index=core.outfit()
     showroom.room_level=core.room_level()

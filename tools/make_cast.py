@@ -13,7 +13,10 @@ os.makedirs(OUT, exist_ok=True)
 SRC = os.path.dirname(os.path.abspath(__file__)) + '/cast'
 P, N, I, g, acc = load(SRC + '/lia_meshy.glb')
 I = I.astype(np.uint32)
-img = np.asarray(Image.open(SRC + '/concept.png')).astype(float)
+from PIL import ImageFilter
+_src = Image.open(SRC + '/concept.png').convert('RGB')
+# Mild sharpening keeps eyes, brows and lips crisp after projection.
+img = np.asarray(_src.filter(ImageFilter.UnsharpMask(radius=1.4, percent=70, threshold=2))).astype(float)
 mask = np.load(SRC + '/mask.npy')
 # Erode the silhouette so side surfaces never sample the light anti-aliased edge.
 core_mask = ndimage.binary_erosion(mask, iterations=4)
