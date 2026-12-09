@@ -26,6 +26,7 @@ var static_model: Node3D
 var anim_player: AnimationPlayer
 var showcase=false
 var showcase_step=0
+var idle_since=0.0
 const SHOWCASE=["wave","twirl","cheer","clap"]
 
 func material(c: String,metal=0.0,rough=0.6) -> StandardMaterial3D:
@@ -288,10 +289,7 @@ func build_avatar():
                 anim_player=ap
                 ap.get_animation("idle").loop_mode=Animation.LOOP_LINEAR
                 ap.animation_finished.connect(_on_clip_finished)
-                if showcase:
-                    ap.play(SHOWCASE[0])
-                    showcase_step=1
-                else:ap.play("idle")
+                ap.play("idle")
                 for sk in model.find_children("*","Skeleton3D",true,false):rig_bones=maxi(rig_bones,sk.get_bone_count())
                 idle_track_count=ap.get_animation("idle").get_track_count()
                 idle_playing=true
@@ -319,11 +317,9 @@ func play_action(clip: String):
 
 func _on_clip_finished(_clip):
     if anim_player==null:return
-    if showcase:
-        # Home screen: Lia never stands still, she moves from one gesture to the next.
-        anim_player.play(SHOWCASE[showcase_step%SHOWCASE.size()],0.35)
-        showcase_step+=1
-    else:anim_player.play("idle",0.35)
+    # Back to the natural mocap idle (weight shift, breathing, head) between gestures.
+    anim_player.play("idle",0.4)
+    idle_since=elapsed
 
 func find_meshes(n: Node):
     if n is MeshInstance3D:
@@ -339,6 +335,11 @@ func _process(delta: float):
     if auto_spin:target_yaw=.13+.16*sin(elapsed*.46)
     yaw=lerpf(yaw,target_yaw,minf(1.0,delta*5))
     avatar.rotation.y=yaw
+    if showcase and anim_player!=null and anim_player.current_animation=="idle" and elapsed-idle_since>4.5:
+        # Home screen: natural idle, then a gesture every few seconds so she never looks frozen.
+        anim_player.play(SHOWCASE[showcase_step%SHOWCASE.size()],0.4)
+        showcase_step+=1
+        idle_since=elapsed
     if is_instance_valid(static_model):
         # Procedural idle for the sculpted cast: breathing and a gentle weight shift.
         var base=static_model.get_meta("base_scale",static_model.scale)
