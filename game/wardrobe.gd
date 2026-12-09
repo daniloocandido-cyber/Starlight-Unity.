@@ -236,7 +236,7 @@ func build_avatar():
     avatar.add_child(model)
     imported_meshes=[]
     find_meshes(model)
-    if model_name.ends_with("3d"):
+    if model_name=="lia3d":
         for mi in imported_meshes:
             var sm=ShaderMaterial.new()
             sm.shader=CAST_SHADER
