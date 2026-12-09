@@ -257,7 +257,7 @@ def kit():
 
 def ring():
     g = GOLD()
-    gem = mat("gem", C("8fe3ff"), rough=0.0, trans=1.0, ior=2.2)
+    gem = mat("gem", C("b8f4ff"), rough=0.0, trans=0.85, ior=1.9)
     objs = [torus(0.62, 0.085, (0, 0, 0.7), g, rot=(math.radians(90), 0, 0))]
     objs.append(cyl(0.2, 0.12, (0, 0, 1.36), g, verts=32))
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.33, location=(0, 0, 1.62))
@@ -303,18 +303,21 @@ def lipstick():
 def brush():
     handle = mat("handle", C("f08ab2"), rough=0.2, coat=1.0)
     ferrule = mat("ferrule", C("e7c7a6"), rough=0.15, metal=1.0)
-    bristle = mat("bristle", C("4a2e2a"), rough=0.6, sheen=1.0, bump=0.5, bump_scale=300)
-    tilt = (0, math.radians(32), 0)
-    def along(t):
-        a = math.radians(32)
-        return (math.sin(a) * t - 0.55, 0, math.cos(a) * t + 0.1)
-    objs = [cyl(0.11, 1.4, along(0.7), handle, r2=0.16, rot=tilt, bevel=0.03),
-            cyl(0.17, 0.42, along(1.6), ferrule, r2=0.2, rot=tilt, bevel=0.02)]
-    b = sphere(0.33, along(2.08), bristle, scale=(1, 1, 1.35))
-    b.rotation_euler = tilt
-    objs.append(b)
-    objs.append(sphere(0.38, (0.75, -0.2, 0.12), mat("powder", C("f2b5a0"), rough=0.9), scale=(1, 1, 0.25)))
-    return objs
+    bristle = mat("bristle", C("f3c9b4"), rough=0.7, sheen=1.0, bump=0.4, bump_scale=300)
+    tip = mat("brushtip", C("b9736a"), rough=0.7, sheen=1.0)
+    # Build the brush upright, then tilt the whole assembly through one parent.
+    parts = [cyl(0.11, 1.4, (0, 0, 0.7), handle, r2=0.16, bevel=0.03),
+             cyl(0.17, 0.42, (0, 0, 1.6), ferrule, r2=0.2, bevel=0.02),
+             sphere(0.3, (0, 0, 2.05), bristle, scale=(1, 1, 1.45)),
+             sphere(0.17, (0, 0, 2.4), tip, scale=(1, 1, 1.2))]
+    pivot = bpy.data.objects.new("BrushPivot", None)
+    bpy.context.scene.collection.objects.link(pivot)
+    for o in parts:
+        o.parent = pivot
+    pivot.rotation_euler = (0, math.radians(35), 0)
+    pivot.location = (-0.7, 0, 0.35)
+    puff = sphere(0.42, (0.85, -0.25, 0.12), mat("powder", C("f2b5a0"), rough=0.9), scale=(1, 1, 0.25))
+    return parts + [puff]
 
 
 def compact():
