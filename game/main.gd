@@ -1064,7 +1064,7 @@ func run_qa():
             assert(is_instance_valid(showroom))
             assert(showroom.actor=="lia3d")
             assert(not showroom.imported_meshes.is_empty())
-                    assert(showroom.idle_playing)
+            assert(showroom.idle_playing)
         if capture:
             await get_tree().create_timer(0.42).timeout
             await RenderingServer.frame_post_draw
