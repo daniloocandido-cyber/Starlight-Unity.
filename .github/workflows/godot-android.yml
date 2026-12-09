@@ -1,7 +1,7 @@
-name: Starlight Studio 3.10 - Mobile renderer
+name: Starlight Studio 3.11 - Colorful UI and realistic icons
 on:
   push:
-    branches: [claude/starlight-3.10]
+    branches: [claude/starlight-3.10, claude/starlight-3.11]
     paths: ['game/**', 'tools/**', '.github/workflows/godot-android.yml']
   workflow_dispatch:
 permissions:
@@ -40,16 +40,26 @@ jobs:
           set -euo pipefail
           python tools/fetch_assets.py 2>&1 | tee out/assets.log
           test "$(find /tmp/starlight-source -maxdepth 1 -name '*.glb' | wc -l)" -eq 8
-      - name: Install compatible Blender
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/blender-dl
+          key: blender-4.5.3-linux-x64
+      - name: Install official Blender 4.5.3 (with OpenImageDenoise)
         timeout-minutes: 30
         shell: bash
         run: |
           set -euo pipefail
-          if ! command -v blender >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq --no-install-recommends blender
+          mkdir -p /tmp/blender-dl && cd /tmp/blender-dl
+          base=https://download.blender.org/release/Blender4.5
+          if [ ! -f blender-4.5.3-linux-x64.tar.xz ]; then
+            curl --fail --location --retry 3 "$base/blender-4.5.3-linux-x64.tar.xz" -o blender-4.5.3-linux-x64.tar.xz
           fi
-          blender --version | tee out/blender-version.log
+          curl --fail --location --retry 3 "$base/blender-4.5.3.sha256" -o blender-4.5.3.sha256
+          grep 'blender-4.5.3-linux-x64.tar.xz$' blender-4.5.3.sha256 | sha256sum -c -
+          tar -xf blender-4.5.3-linux-x64.tar.xz -C /tmp
+          sudo apt-get install -y -qq --no-install-recommends libxi6 libxkbcommon0 libsm6 libxxf86vm1 libxfixes3 libxrender1 libgl1 >/dev/null || true
+          echo /tmp/blender-4.5.3-linux-x64 >> "$GITHUB_PATH"
+          /tmp/blender-4.5.3-linux-x64/blender --version | tee "$GITHUB_WORKSPACE/out/blender-version.log"
       - name: Render inventory assets with CPU Cycles
         timeout-minutes: 25
         shell: bash
@@ -57,6 +67,8 @@ jobs:
           set -euo pipefail
           blender -b -t 4 --python-exit-code 1 --python tools/atelier_assets.py 2>&1 | tee out/blender.log
           grep -q STARLIGHT_EXTERNAL_ART_PASS out/blender.log
+          blender -b -t 4 --python-exit-code 1 --python tools/blender_icons.py 2>&1 | tee out/blender-icons.log
+          grep -q STARLIGHT_BLENDER_ICONS_PASS out/blender-icons.log
           python tools/finish_icons.py 2>&1 | tee out/icons.log
           grep -q STARLIGHT_ICON_PASS out/icons.log
           for n in perfume bag bow dress heels necklace crown generator; do test -s "game/art/$n.png"; done
@@ -131,7 +143,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-3.10-Cartoon-Cast-GLBs
+          name: Starlight-3.11-Cartoon-Cast-GLBs
           path: |
             game/art/characters/rain_trial.glb
             game/art/characters/cartoon_bianca.glb
@@ -237,8 +249,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.10.apk" 2>&1 | tee out/export.log
-          APK=out/Starlight-Studio-v3.10.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.11.apk" 2>&1 | tee out/export.log
+          APK=out/Starlight-Studio-v3.11.apk
           {
             set -x
             test -s "$APK"
@@ -254,14 +266,14 @@ jobs:
           cat out/export-checks.log
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.10-APK
-          path: out/Starlight-Studio-v3.10.apk
+          name: Starlight-Studio-3.11-APK
+          path: out/Starlight-Studio-v3.11.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.10-QA
+          name: Starlight-Studio-3.11-QA
           path: |
             out/*.log
             out/cartoon-cast-report.json
@@ -274,11 +286,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.10-build-${{ github.run_number }}"
+          TAG="v3.11-build-${{ github.run_number }}"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Starlight Studio 3.10 (build ${{ github.run_number }})" \
-            --notes "Renderer Mobile (Vulkan), iluminação nova e personagens com a geometria original da Rain. Teste: instale por cima da 3.9." \
-            out/Starlight-Studio-v3.10.apk
+            --title "Starlight Studio 3.11 (build ${{ github.run_number }})" \
+            --notes "Interface colorida e interativa, ícones de merge realistas renderizados em 3D e visuais próprios para Bianca e Helena. Instale por cima da versão anterior." \
+            out/Starlight-Studio-v3.11.apk
       - name: Push QA screenshots and logs to the qa-captures branch
         if: always()
         shell: bash
@@ -290,6 +302,9 @@ jobs:
           cp out/*.log out/*.json /tmp/qa/ 2>/dev/null || true
           cp out/screens/*.png /tmp/qa/ 2>/dev/null || true
           cp "$HOME/.local/share/godot/app_userdata/Starlight Studio/"*.png /tmp/qa/ 2>/dev/null || true
+          mkdir -p /tmp/qa/icons /tmp/qa/raw
+          cp game/art/*.png /tmp/qa/icons/ 2>/dev/null || true
+          cp /tmp/starlight-renders/*.png /tmp/qa/raw/ 2>/dev/null || true
           echo "run ${{ github.run_id }} sha $GITHUB_SHA job ${{ job.status }}" > /tmp/qa/RUN.txt
           cd /tmp/qa
           git init -q -b qa-captures

@@ -7,8 +7,8 @@ const INK=Color("#37283d")
 const WINE=Color("#77486b")
 const CREAM=Color("#fff9f4")
 const GOLD=Color("#efc77f")
-const MINT=Color("#a3dec6")
-const PLUM=Color("#342137")
+const MINT=Color("#7fe3b0")
+const PLUM=Color("#5a2a8c")
 const BERRY=Color("#713653")
 const IVORY=Color("#fff3e0")
 const CHAMPAGNE=Color("#f8d89a")
@@ -79,6 +79,11 @@ var hero_layer: TextureRect
 var idle_generator: TextureRect
 var idle_sparkle: TextureRect
 var drag_target=-1
+# 3.11 interactive layer
+var pulse_nodes=[]
+var float_nodes=[]
+var shake=0.0
+const PARTY=[Color("#ff5fa2"),Color("#ffd23f"),Color("#4fc3ff"),Color("#7be08a"),Color("#b57bff"),Color("#ff9f43")]
 
 func _ready():
     qa="--qa-smoke" in OS.get_cmdline_user_args() or "--qa-capture" in OS.get_cmdline_user_args() or "--qa-portraits" in OS.get_cmdline_user_args()
@@ -164,14 +169,14 @@ func button_surface(bg: Color, edge: Color, raised: bool) -> StyleBoxFlat:
     return s
 
 func skin_button(b: Button, primary: bool):
-    var bg=Color("#f3c66f") if primary else Color("#643b63")
-    var edge=Color("#ffe8af") if primary else Color("#ba83ad")
+    var bg=Color("#ffcd3c") if primary else Color("#ff5fa2")
+    var edge=Color("#fff3b0") if primary else Color("#ffc2dd")
     b.add_theme_stylebox_override("normal",button_surface(bg,edge,true))
     b.add_theme_stylebox_override("hover",button_surface(bg.lightened(0.09),edge.lightened(0.1),true))
     b.add_theme_stylebox_override("pressed",button_surface(bg.darkened(0.12),edge,false))
     b.set_meta("primary",primary)
     for child in b.get_children():
-        if child is Label:child.add_theme_color_override("font_color",INK if primary else IVORY)
+        if child is Label:child.add_theme_color_override("font_color",INK if primary else Color.WHITE)
 
 func place(n: Control,parent: Node,r: Rect2) -> Control:
     parent.add_child(n)
@@ -226,6 +231,8 @@ func press_animation(b: Control,pressed: bool):
     if b.has_meta("press_tween"):
         var previous=b.get_meta("press_tween")
         if previous is Tween and previous.is_valid():previous.kill()
+    if pressed:b.set_meta("press_hold",true)
+    elif b.has_meta("press_hold"):b.remove_meta("press_hold")
     var t=b.create_tween()
     b.set_meta("press_tween",t)
     t.tween_property(b,"scale",Vector2.ONE*(0.94 if pressed else 1.0),0.08 if pressed else 0.23).set_trans(Tween.TRANS_QUAD if pressed else Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -233,7 +240,7 @@ func press_animation(b: Control,pressed: bool):
 func button(parent: Node,r: Rect2,txt: String,icon: String,act: Callable,primary=false,compact=false) -> Button:
     var b=Button.new()
     b.focus_mode=Control.FOCUS_NONE
-    var fg=INK if primary else IVORY
+    var fg=INK if primary else Color.WHITE
     skin_button(b,primary)
     place(b,parent,r)
     b.pivot_offset=r.size/2
@@ -292,6 +299,8 @@ func draw_page(animated: bool):
     idle_generator=null
     idle_sparkle=null
     drag_target=-1
+    pulse_nodes=[]
+    float_nodes=[]
     match page:
         "home":home()
         "merge":merge_page()
@@ -332,31 +341,36 @@ func background(hero=false):
         model_view.index=core.outfit()
         model_view.room_level=core.room_level()
         vp.add_child(model_view)
-        fade(scene,Rect2(0,150,720,65),Color(0.15,0.09,0.16,0.35),Color(0.15,0.09,0.16,0))
-        fade(scene,Rect2(0,h-440,720,330),Color(0.15,0.09,0.16,0),Color(0.15,0.09,0.16,0.98))
+        fade(scene,Rect2(0,150,720,65),Color(0.35,0.12,0.45,0.35),Color(0.35,0.12,0.45,0))
+        fade(scene,Rect2(0,h-440,720,330),Color(0.36,0.13,0.52,0),Color(0.36,0.13,0.52,0.97))
     else:
         # Page-specific jewel-tone backgrounds; cards retain clear light surfaces.
-        var top_tone=Color("#55324f")
-        var bottom_tone=Color("#251b38")
+        # 3.11: bright candy gradients per page.
+        var top_tone=Color("#ff8cc6")
+        var bottom_tone=Color("#7b55e0")
         match page:
             "merge":
-                top_tone=Color("#36515e")
-                bottom_tone=Color("#222b46")
+                top_tone=Color("#ffb2d9")
+                bottom_tone=Color("#8a7cff")
             "looks":
-                top_tone=Color("#704056")
-                bottom_tone=Color("#301e39")
+                top_tone=Color("#ffb38a")
+                bottom_tone=Color("#c2479c")
             "missions":
-                top_tone=Color("#47506c")
-                bottom_tone=Color("#2d2440")
+                top_tone=Color("#7fd8ff")
+                bottom_tone=Color("#7a5cf0")
         fade(scene,Rect2(0,0,720,h),top_tone,bottom_tone)
-        for i in range(5):
-            var x=12+i*174
-            panel(scene,Rect2(x,150,1,maxf(1,h-250)),Color(1,0.91,0.74,0.055),Color.TRANSPARENT,0)
-        panel(scene,Rect2(20,155,680,2),Color(0.94,0.76,0.46,0.38),Color.TRANSPARENT,1)
+    # Floating bubbles and sparkles drift up behind the interface on every page.
+    for i in range(14):
+        var sz=14.0+float(i%4)*9.0
+        var b=panel(scene,Rect2(30+((i*157)%660),180+((i*233)%int(maxf(240,h-380))),sz,sz),Color(1,1,1,0.18),Color(1,1,1,0.35),int(sz/2))
+        b.set_meta("base_y",b.position.y)
+        b.set_meta("speed",8.0+float(i%5)*5.0)
+        float_nodes.append(b)
 
 func header():
-    var top=panel(scene,Rect2(14,12,692,138),PLUM,Color("#d3aa70"),24,true)
-    panel(top,Rect2(7,6,678,124),Color.TRANSPARENT,Color("#714760"),19)
+    var top=panel(scene,Rect2(14,12,692,138),PLUM,Color("#ffd36e"),24,true)
+    panel(top,Rect2(7,6,678,124),Color.TRANSPARENT,Color("#9b5ccf"),19)
+    fade(top,Rect2(4,4,684,60),Color(1,1,1,0.16),Color(1,1,1,0))
     panel(top,Rect2(13,8,80,80),GOLD,Color("#ffebbc"),40,true)
     pic(top,"cartoon_head",Rect2(17,12,72,72))
     var brand=label(top,"STARLIGHT",Rect2(106,3,386,44),37,CHAMPAGNE,HORIZONTAL_ALIGNMENT_LEFT)
@@ -370,8 +384,8 @@ func header():
     var values=[core.energy(),core.coins(),core.stars()]
     var names=["energy","coin","star"]
     for i in range(3):
-        var resource_colors=[Color("#5a3d55"),Color("#654139"),Color("#404966")]
-        var m=panel(top,Rect2(12+i*224,92,218,36),resource_colors[i],Color("#ac826f"),18)
+        var resource_colors=[Color("#ff8a1f"),Color("#e0a100"),Color("#3f8cff")]
+        var m=panel(top,Rect2(12+i*224,92,218,36),resource_colors[i].darkened(0.12),resource_colors[i].lightened(0.45),18)
         panel(m,Rect2(5,3,208,14),Color(1,1,1,0.075),Color.TRANSPARENT,7)
         pic(m,names[i],Rect2(4,-8,51,51))
         var number=label(m,str(values[i]),Rect2(57,0,149,36),24,IVORY,HORIZONTAL_ALIGNMENT_CENTER,true)
@@ -391,15 +405,17 @@ func refresh_header():
 
 func navigation():
     var y=h-109
-    var dock=panel(scene,Rect2(10,y,700,100),Color("#28192f"),Color("#cb9e69"),25,true)
-    panel(dock,Rect2(5,4,690,92),Color.TRANSPARENT,Color("#674359"),21)
+    var dock=panel(scene,Rect2(10,y,700,100),Color("#5a2a8c"),Color("#ffd36e"),25,true)
+    panel(dock,Rect2(5,4,690,92),Color.TRANSPARENT,Color("#9b5ccf"),21)
     var tabs=["home","merge","wardrobe","missions","story"]
     var arts=["home","orders","dress","star","book"]
     var labels=["Início","Merge","Moda","Missões","História"]
     for i in range(5):
         var dest=tabs[i]
         var active=page==dest or (page=="looks" and dest=="wardrobe")
-        button(dock,Rect2(7+i*138,7,134,86),labels[i],arts[i],func():navigate(dest),active,true)
+        var tab=button(dock,Rect2(7+i*138,7,134,86),labels[i],arts[i],func():navigate(dest),active,true)
+        if active:
+            tab.scale=Vector2.ONE*1.06
         if active:
             panel(dock,Rect2(49+i*138,91,50,3),CHAMPAGNE,Color.TRANSPARENT,1)
         if dest=="missions" and ready_missions()>0:
@@ -436,16 +452,23 @@ func home():
     label(order,ITEM_NAMES[core.goal()],Rect2(117,35,315,40),27,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
     pic(order,"coin",Rect2(120,75,32,32))
     label(order,"+"+str(core.reward()),Rect2(156,75,160,32),22,INK)
-    button(order,Rect2(464,16,201,84),"JOGAR","orders",func():navigate("merge"),true)
+    var play=button(order,Rect2(464,16,201,84),"JOGAR","orders",func():navigate("merge"),true)
+    pulse_nodes.append(play)
+    var hint=label(scene,"Toque na Lia!",Rect2(250,h-410,220,34),18,Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER,true)
+    hint.add_theme_color_override("font_shadow_color",Color("#5a2a8c"))
+    hint.add_theme_constant_override("shadow_offset_y",2)
+    float_nodes.append(hint)
+    hint.set_meta("base_y",hint.position.y)
+    hint.set_meta("speed",0.0)
 
 func merge_page():
     background()
     for slot in range(3):
         var s=slot
         var goal=core.order_goal(s)
-        var card=panel(scene,Rect2(17+s*230,162,224,146),CREAM,Color("#d9b37e"),19,true)
-        var accents=[Color("#c66891"),Color("#559b95"),Color("#c69852")]
-        panel(card,Rect2(11,1,202,4),accents[s],Color.TRANSPARENT,2)
+        var accents=[Color("#ff5fa2"),Color("#3fbfb0"),Color("#ffa53c")]
+        var card=panel(scene,Rect2(17+s*230,162,224,146),accents[s].lerp(Color.WHITE,0.86),accents[s],19,true)
+        panel(card,Rect2(11,3,202,6),accents[s],Color.TRANSPARENT,3)
         pic(card,CLIENT_ART[s],Rect2(8,6,55,55))
         label(card,CLIENTS[s],Rect2(66,6,151,31),21,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
         pic(card,"coin",Rect2(68,35,28,28))
@@ -454,7 +477,9 @@ func merge_page():
         label(card,ITEM_NAMES[goal],Rect2(78,63,138,26),17,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
         order_counts.append(label(card,"0/1",Rect2(80,89,130,21),16,WINE,HORIZONTAL_ALIGNMENT_LEFT,true))
         var ready=core.order_ready(s)
-        order_buttons.append(button(card,Rect2(76,112,140,30),"Entregar","",func():deliver_order(s),ready))
+        var deliver_button=button(card,Rect2(76,112,140,30),"Entregar","",func():deliver_order(s),ready)
+        order_buttons.append(deliver_button)
+        if ready:pulse_nodes.append(deliver_button)
         var check=panel(card,Rect2(8,112,65,30),MINT if ready else Color("#e9dceb"),Color.TRANSPARENT,11)
         order_checks.append(check)
         label(check,"OK" if ready else "1 item",Rect2(0,0,65,30),15,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
@@ -463,7 +488,7 @@ func merge_page():
     var ch=minf(cw,maxf(43.0,(h-576.0-7*gap)/8.0))
     var board_y=328.0
     var bh=8*ch+7*gap
-    panel(scene,Rect2(17,board_y-9,686,bh+18),Color("#35485a"),Color("#cda66c"),21,true)
+    panel(scene,Rect2(17,board_y-9,686,bh+18),Color(1,1,1,0.55),Color("#ffffff"),21,true)
     for i in range(56):
         var r=Rect2(28+(i%7)*(cw+gap),board_y+floori(i/7.0)*(ch+gap),cw,ch)
         var tile=panel(scene,r,CREAM,Color("#d8c9e6"),11)
@@ -472,7 +497,7 @@ func merge_page():
         var icon=pic(tile,"spool",Rect2(-1,-1,cw+2,ch+2))
         icon.pivot_offset=icon.size/2
         cell_icons.append(icon)
-        var badge=panel(tile,Rect2(cw-21,ch-20,20,19),Color("#77608e"),Color("#f2d7b2"),9)
+        var badge=panel(tile,Rect2(cw-21,ch-20,20,19),Color("#ff5fa2"),Color("#ffffff"),9)
         cell_levels.append(label(badge,"",Rect2(0,0,20,19),13,CREAM,HORIZONTAL_ALIGNMENT_CENTER,true))
     var info_y=board_y+bh+13
     var info_h=maxf(30,minf(51,h-207-info_y))
@@ -494,8 +519,8 @@ func update_board():
             for slot in range(3):
                 if v==core.order_goal(slot):needed=true
         var highlighted=chosen==i or drag_target==i
-        var bg=Color("#fff0b7") if highlighted or matching else (Color("#ae9eab") if v==-1 else (Color("#a4b5c1") if v==0 else (Color("#d7f4df") if needed else (Color("#f9e8ed") if v<=7 else Color("#e6e5fa")))))
-        var edge=Color("#edb84e") if highlighted or matching else (Color("#65b89b") if needed else (Color("#8098ac") if v==0 else Color("#c5a9ba")))
+        var bg=Color("#fff3a6") if highlighted or matching else (Color("#d9c4b4") if v==-1 else (Color("#f3ecff") if v==0 else (Color("#d4f8de") if needed else (Color("#ffe1ee") if v<=7 else Color("#ebe3ff")))))
+        var edge=Color("#ffb800") if highlighted or matching else (Color("#3fbf7f") if needed else (Color("#d9c8f2") if v==0 else (Color("#ff9cc4") if v<=7 else Color("#b49cff"))))
         var st=style(bg,edge,11)
         st.border_width_bottom=3 if v!=0 else 1
         if highlighted or matching or needed:st.set_border_width_all(3)
@@ -561,6 +586,23 @@ func bump(i: int):
         t.tween_property(p,"modulate:a",0.0,0.55)
         t.chain().tween_callback(p.queue_free)
 
+func confetti(center: Vector2,count=18):
+    for j in range(count):
+        var c=PARTY[j%PARTY.size()]
+        var sz=8.0+float(j%3)*4.0
+        var p=panel(scene,Rect2(center-Vector2(sz,sz)/2,Vector2(sz,sz*0.6)),c,Color.TRANSPARENT,2)
+        p.z_index=13
+        p.pivot_offset=p.size/2
+        var ang=-PI/2+randf_range(-1.25,1.25)
+        var dist=randf_range(70,170)
+        var dest=center+Vector2(cos(ang),sin(ang))*dist
+        var t=p.create_tween().set_parallel(true)
+        t.tween_property(p,"position",dest-p.size/2,0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+        t.tween_property(p,"rotation",randf_range(-4,4),0.9)
+        t.chain().tween_property(p,"position:y",dest.y+randf_range(60,120),0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+        t.parallel().tween_property(p,"modulate:a",0.0,0.5)
+        t.chain().tween_callback(p.queue_free)
+
 func merge_caption(i: int):
     var n=cell_nodes[i]
     var p=label(scene,"COMBINOU!",Rect2(clampf(n.position.x-35,12,548),n.position.y-31,160,30),19,GOLD,HORIZONTAL_ALIGNMENT_CENTER,true)
@@ -620,6 +662,8 @@ func deliver_order(slot: int):
         draw_page(false)
         sound("reward")
         reward_burst(amount)
+        confetti(Vector2(360,clampf(h*0.48,320,h-320)),30)
+        shake=0.25
     else:toast("Crie o item solicitado por "+CLIENTS[slot]+".")
 
 func move_item(a: int,b: int) -> bool:
@@ -632,6 +676,8 @@ func move_item(a: int,b: int) -> bool:
             sound("merge")
             bump(b)
             merge_caption(b)
+            confetti(cell_nodes[b].position+cell_nodes[b].size/2)
+            shake=0.18
         return true
     return false
 
@@ -821,6 +867,7 @@ func _input(event):
             if page=="merge":
                 source_cell=cell_at(p)
                 dragging=false
+            if page=="home" and p.x<540 and p.y>240 and p.y<h-380:hero_tap(p)
             if page in ["looks","wardrobe"] and showroom_rect.has_point(p):
                 turning=true
                 if is_instance_valid(showroom):showroom.auto_spin=false
@@ -862,6 +909,24 @@ func _input(event):
                     drag_target=hovered
                     update_board()
 
+func hero_tap(at: Vector2):
+    sound("reward")
+    if is_instance_valid(active_hero_view) and is_instance_valid(active_hero_view.avatar):
+        var av=active_hero_view.avatar
+        var t=av.create_tween()
+        t.tween_property(av,"position:y",0.22,0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+        t.tween_property(av,"position:y",0.0,0.22).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+        active_hero_view.target_yaw=clampf(active_hero_view.target_yaw+0.9*(1 if at.x>360 else -1),-1.1,1.1)
+    for j in range(7):
+        var heart=pic(scene,"star" if j%2==0 else "glow",Rect2(at-Vector2(20,20),Vector2(40,40)))
+        heart.modulate=PARTY[j%PARTY.size()]
+        heart.z_index=14
+        var dest=at+Vector2(randf_range(-90,90),randf_range(-170,-90))
+        var t2=heart.create_tween().set_parallel(true)
+        t2.tween_property(heart,"position",dest-Vector2(20,20),0.8).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+        t2.tween_property(heart,"modulate:a",0.0,0.8).set_delay(0.3)
+        t2.chain().tween_callback(heart.queue_free)
+
 func _process(delta):
     if not ready_ok:return
     elapsed+=delta
@@ -881,6 +946,28 @@ func _process(delta):
     for i in range(ambient_nodes.size()):
         var n=ambient_nodes[i]
         if is_instance_valid(n):n.modulate.a=0.12+0.24*(0.5+0.5*sin(elapsed*0.95+i*1.7))
+    if qa:return
+    # 3.11: breathing call-to-action buttons, drifting bubbles and merge shake.
+    for i in range(pulse_nodes.size()):
+        var b=pulse_nodes[i]
+        if is_instance_valid(b) and not b.has_meta("press_hold"):
+            b.scale=Vector2.ONE*(1.0+0.045*(0.5+0.5*sin(elapsed*4.2+i)))
+    for i in range(float_nodes.size()):
+        var f=float_nodes[i]
+        if not is_instance_valid(f):continue
+        var sp=float(f.get_meta("speed",10.0))
+        var base=float(f.get_meta("base_y",f.position.y))
+        if sp>0:
+            var travel=fmod(elapsed*sp+float(i)*97.0,520.0)
+            f.position.y=base-travel+260.0
+            f.modulate.a=0.25+0.75*sin(PI*travel/520.0)
+        else:
+            f.position.y=base+6.0*sin(elapsed*3.0)
+    if shake>0:
+        shake=maxf(0.0,shake-delta)
+        scene.position=Vector2(randf_range(-5,5),randf_range(-4,4))*(shake/0.25)
+    elif is_instance_valid(scene) and scene.position!=Vector2.ZERO and not rebuilding:
+        scene.position=scene.position.lerp(Vector2.ZERO,minf(1.0,delta*12))
 
 func run_portraits():
     for actor_name in ["rain_trial","cartoon_bianca","cartoon_helena"]:

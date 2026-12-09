@@ -38,8 +38,8 @@ def around(q,v,p):return p+rotate(q,v-p)
 # Different looks, expression and timing, not just the same static actor.
 profiles={
  'rain_trial':((1,1,1),(.83,.30,.46),(.69,.56,.82),(.79,.49,.39),None,0,.13,0),
- 'cartoon_bianca':((1,.94,.86),(.18,.62,.66),(.47,.56,.75),(.93,.72,.36),((32,12,6),(212,122,65)),1.1,.22,0),
- 'cartoon_helena':((.70,.58,.55),(.46,.23,.68),(.43,.48,.65),(.75,.65,.89),((8,7,13),(94,77,108)),2.2,.06,0)}
+ 'cartoon_bianca':((1,.94,.86),(.98,.42,.36),(.62,.74,.92),(.98,.86,.40),((32,12,6),(212,122,65)),1.1,.22,0),
+ 'cartoon_helena':((.70,.58,.55),(.50,.10,.28),(.17,.16,.22),(.75,.65,.89),((8,7,13),(94,77,108)),2.2,.06,0)}
 out.mkdir(parents=True,exist_ok=True)
 
 def build(name,profile):
@@ -58,10 +58,15 @@ def build(name,profile):
     def p(i):return np.array(nodes[i].get('translation',[0,0,0]),dtype=float)
     def q(i):return np.array(nodes[i].get('rotation',[0,0,0,1]),dtype=float)
     def hide(label):
+        if label not in by:
+            print('hide: node not found',label,flush=True);return
         for field in ('mesh','skin','weights'):nodes[by[label]].pop(field,None)
     hide('GEO-rain-eye_cornea');hide('GEO-rain-eye_dots')
     if name=='cartoon_bianca':hide('GEO-rain-hair_ponytail');hide('GEO-rain-hairband')
-    if name=='cartoon_helena':hide('GEO-rain-hair_strand')
+    if name=='cartoon_helena':
+        hide('GEO-rain-hair_strand')
+        # 3.11: Helena wears a clean tailored look without the scarf.
+        for label in [x['name'] for x in nodes if 'scarf' in x.get('name','').lower() and 'mesh' in x]:hide(label)
     for m in g['materials']:
         label=m.get('name',''); pbr=m.setdefault('pbrMetallicRoughness',{})
         if label.startswith('MAT-rain.body.'):pbr['baseColorFactor']=[*skin,1]

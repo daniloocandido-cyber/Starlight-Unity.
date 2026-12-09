@@ -120,15 +120,16 @@ def render_image(name,objects,size,character=False,headshot=False):
     # Ubuntu Blender 4.0.2 was built without OpenImageDenoiser.
     # More adaptive samples compensate for disabling the unsupported denoiser.
     scene.cycles.device="CPU"
-    scene.cycles.samples=96
+    # 3.11: official Blender build includes OpenImageDenoise; more samples, larger frame.
+    scene.cycles.samples=160
     scene.cycles.use_adaptive_sampling=True
-    scene.cycles.adaptive_threshold=.025
+    scene.cycles.adaptive_threshold=.02
     scene.cycles.adaptive_min_samples=16
-    scene.cycles.use_denoising=False
-    for layer in scene.view_layers:
-        layer.cycles.use_denoising=False
-    scene.render.resolution_x=448
-    scene.render.resolution_y=448
+    scene.cycles.use_denoising=True
+    try:scene.cycles.denoiser="OPENIMAGEDENOISE"
+    except Exception:pass
+    scene.render.resolution_x=512
+    scene.render.resolution_y=512
     scene.render.resolution_percentage=100
     scene.render.film_transparent=True
     scene.render.image_settings.file_format="PNG"
