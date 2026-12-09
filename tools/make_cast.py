@@ -80,6 +80,45 @@ neck = (np.abs(x) < 0.07) & (y < 0.66) & (z > 0.05)
 hair = (y > 0.38) & ~face_core & ~top & ~neck & ((lum < 0.34) | ~skinlike) & ~((y < 0.56) & skinlike)
 hair |= back_head
 skin = ~(jeans | shoes | top | hair)
+
+# --- 3.14: robust regions + clean base colours on surfaces the concept view cannot see.
+from scipy.spatial import cKDTree
+HAIR, SKIN, TOP, JEANS, SHOES = 0, 1, 2, 3, 4
+nz = N[:, 2] / np.maximum(np.linalg.norm(N, axis=1), 1e-6)
+reliable = nz > 0.55
+label = np.full(len(P), SKIN)
+for k, m in ((HAIR, hair), (TOP, top), (JEANS, jeans), (SHOES, shoes)):
+    label[m] = k
+seed = reliable | back_head
+tree = cKDTree(P[seed])
+_, nn = tree.query(P[~seed], k=1)
+label[~seed] = label[seed][nn]
+# geometric overrides that never depend on colour
+label[back_head] = HAIR
+label[(y < -0.82)] = SHOES
+label[legzone & (label != SHOES)] = JEANS
+label[(y > 0.10) & (y < 0.52) & (np.abs(x) < 0.16) & (label == SKIN) & (z < 0.0) & (y < 0.40)] = TOP
+base = {}
+for k in (HAIR, SKIN, TOP, JEANS, SHOES):
+    m = seed & (label == k)
+    base[k] = np.median(rgb[m], axis=0) if m.any() else np.median(rgb[label == k], axis=0)
+# How much of the projected concept detail each vertex keeps.
+w = np.clip((nz - 0.50) / 0.35, 0.0, 1.0)
+w[label == HAIR] *= 0.75
+w[label == SHOES] *= 0.5
+w[back_head] = np.minimum(w[back_head], 0.25)
+hands = (np.abs(x) > 0.42)
+w[hands] *= 0.35
+flat = np.stack([base[k] for k in label])
+# keep a hint of the projected light and dark on the flat colour so it does not look plastic
+lum_proj = rgb @ np.array([.299, .587, .114])
+lum_base = np.array([base[k] @ np.array([.299, .587, .114]) for k in range(5)])[label]
+ratio = np.clip(lum_proj / np.maximum(lum_base, 1e-3), 0.8, 1.15)
+flat = np.clip(flat * np.where(reliable, ratio, 1.0)[:, None], 0, 1)
+rgb = flat * (1 - w[:, None]) + rgb * w[:, None]
+hair, skin, top, jeans, shoes = (label == HAIR), (label == SKIN), (label == TOP), (label == JEANS), (label == SHOES)
+lum = rgb @ np.array([.299, .587, .114])
+print('labels', {n: int((label == k).sum()) for n, k in (('hair', HAIR), ('skin', SKIN), ('top', TOP), ('jeans', JEANS), ('shoes', SHOES))}, flush=True)
 print({n: int(m.sum()) for n, m in dict(jeans=jeans, shoes=shoes, top=top, hair=hair, skin=skin, face=face).items()})
 
 
