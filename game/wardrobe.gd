@@ -19,6 +19,10 @@ var eyes=[]
 var skirt: Node3D
 var head: Node3D
 var camera: Camera3D
+# 3.12: painted Meshy cast (static sculpt, procedural idle)
+const CAST_SHADER=preload("res://cast.gdshader")
+const OUTFIT_TOPS=[Color("#f06a92"),Color("#1f9e7a"),Color("#b3123d")]
+var static_model: Node3D
 
 func material(c: String,metal=0.0,rough=0.6) -> StandardMaterial3D:
     var m=StandardMaterial3D.new()
@@ -224,7 +228,7 @@ func build_avatar():
     avatar=Node3D.new()
     add_child(avatar)
     var model_name=actor
-    assert(model_name in ["rain_trial","cartoon_bianca","cartoon_helena"])
+    assert(model_name in ["rain_trial","cartoon_bianca","cartoon_helena","lia3d","bianca3d","helena3d"])
     var asset=load("res://art/characters/"+model_name+".glb") as PackedScene
     assert(asset!=null,"Imported fashion character missing: "+model_name)
     if asset==null:return
@@ -232,6 +236,14 @@ func build_avatar():
     avatar.add_child(model)
     imported_meshes=[]
     find_meshes(model)
+    if model_name.ends_with("3d"):
+        for mi in imported_meshes:
+            var sm=ShaderMaterial.new()
+            sm.shader=CAST_SHADER
+            sm.set_shader_parameter("top_color",OUTFIT_TOPS[clampi(index,0,2)])
+            sm.set_shader_parameter("top_mix",0.0 if (index==0 or model_name!="lia3d") else 1.0)
+            mi.material_override=sm
+            mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     if actor=="rain_trial" or actor.begins_with("cartoon_"):
         for mi in imported_meshes:
             var part=String(mi.name).to_lower()
@@ -270,6 +282,10 @@ func build_avatar():
         var center=bounds.get_center()
         model.scale=Vector3.ONE*factor
         model.position=Vector3(-center.x,-bounds.position.y,-center.z)*factor
+    if model_name.ends_with("3d"):
+        static_model=model
+        idle_playing=true
+        return
     for node in model.find_children("*","Skeleton3D",true,false):
         rig_bones=maxi(rig_bones,node.get_bone_count())
     for node in model.find_children("*","AnimationPlayer",true,false):
@@ -298,4 +314,10 @@ func _process(delta: float):
     if auto_spin:target_yaw=.13+.16*sin(elapsed*.46)
     yaw=lerpf(yaw,target_yaw,minf(1.0,delta*5))
     avatar.rotation.y=yaw
+    if is_instance_valid(static_model):
+        # Procedural idle for the sculpted cast: breathing and a gentle weight shift.
+        var base=static_model.get_meta("base_scale",static_model.scale)
+        if not static_model.has_meta("base_scale"):static_model.set_meta("base_scale",base)
+        static_model.scale=Vector3(base.x*(1.0-0.004*sin(elapsed*1.7)),base.y*(1.0+0.007*sin(elapsed*1.7)),base.z)
+        static_model.rotation.z=0.014*sin(elapsed*0.8)
     # Imported AnimationPlayer drives the weighted human; no vertex-warp fake breathing.

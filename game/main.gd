@@ -336,7 +336,7 @@ func background(hero=false):
         vp.msaa_3d=Viewport.MSAA_4X
         sc.add_child(vp)
         var model_view=Wardrobe.new()
-        model_view.actor="rain_trial" if actor=="lia" else "cartoon_"+actor
+        model_view.actor=actor+"3d"
         active_hero_view=model_view
         model_view.index=core.outfit()
         model_view.room_level=core.room_level()
@@ -755,7 +755,7 @@ func wardrobe_page():
     showroom=Wardrobe.new()
     showroom.index=core.outfit()
     showroom.room_level=core.room_level()
-    showroom.actor="rain_trial"
+    showroom.actor="lia3d"
     vp.add_child(showroom)
     var tag=panel(scene,Rect2(34,232,190,38),Color("#fff8f1"),Color("#ead4b7"),12,true)
     label(tag,"PROVADOR 3D",Rect2(0,0,190,38),17,WINE,HORIZONTAL_ALIGNMENT_CENTER,true)
@@ -970,7 +970,7 @@ func _process(delta):
         scene.position=scene.position.lerp(Vector2.ZERO,minf(1.0,delta*12))
 
 func run_portraits():
-    for actor_name in ["rain_trial","cartoon_bianca","cartoon_helena"]:
+    for actor_name in ["lia3d","bianca3d","helena3d"]:
         var vp=SubViewport.new()
         vp.size=Vector2i(320,320)
         vp.own_world_3d=true
@@ -1009,7 +1009,7 @@ func run_portraits():
         vp.msaa_3d=Viewport.MSAA_4X
         add_child(vp)
         var model_view=Wardrobe.new()
-        model_view.actor="rain_trial"
+        model_view.actor="lia3d"
         model_view.index=outfit_index
         model_view.auto_spin=false
         vp.add_child(model_view)
@@ -1036,7 +1036,7 @@ func run_qa():
     var copy=StudioCore.new()
     assert(copy.restore(test.snapshot(),1000))
     assert(copy.coins()==test.coins())
-    for name in ["rain_trial","cartoon_bianca","cartoon_helena"]:
+    for name in ["lia3d","bianca3d","helena3d"]:
         assert(ResourceLoader.exists("res://art/characters/"+name+".glb"))
         var model=load("res://art/characters/"+name+".glb") as PackedScene
         assert(model!=null)
@@ -1057,15 +1057,14 @@ func run_qa():
         await get_tree().process_frame
         if p=="home":
             assert(is_instance_valid(active_hero_view))
-            assert(active_hero_view.actor=="rain_trial")
-            assert(active_hero_view.rig_bones>=392 and active_hero_view.idle_playing and active_hero_view.idle_track_count>=30)
+            assert(active_hero_view.actor=="lia3d")
+            assert(active_hero_view.idle_playing)
             print("STARLIGHT_HOME_CARTOON_PASS")
         if p=="wardrobe":
             assert(is_instance_valid(showroom))
-            assert(showroom.actor=="rain_trial")
+            assert(showroom.actor=="lia3d")
             assert(not showroom.imported_meshes.is_empty())
-            assert(showroom.rig_bones>=40)
-            assert(showroom.idle_playing)
+                    assert(showroom.idle_playing)
         if capture:
             await get_tree().create_timer(0.42).timeout
             await RenderingServer.frame_post_draw
@@ -1074,15 +1073,15 @@ func run_qa():
     # Advance the actual first story beats: Bianca, Lia, then Helena.
     core.reset(now())
     page="story"
-    for expected_actor in ["cartoon_bianca","rain_trial","cartoon_helena"]:
+    for expected_actor in ["bianca3d","lia3d","helena3d"]:
         assert(core.advance_story())
         draw_page(false)
         await get_tree().process_frame
         await get_tree().process_frame
         assert(is_instance_valid(active_hero_view))
         assert(active_hero_view.actor==expected_actor)
-        assert(active_hero_view.rig_bones>=392 and active_hero_view.idle_playing and active_hero_view.idle_track_count>=30)
-        if capture and expected_actor!="rain_trial":
+        assert(active_hero_view.idle_playing)
+        if capture and expected_actor!="lia3d":
             await get_tree().create_timer(.75).timeout
             await RenderingServer.frame_post_draw
             assert(get_viewport().get_texture().get_image().save_png("user://story_"+expected_actor+".png")==OK)
@@ -1108,15 +1107,14 @@ func run_qa():
     await get_tree().process_frame
     assert(core.outfit()==old_outfit)
     assert(is_instance_valid(showroom))
-    assert(showroom.actor=="rain_trial")
-    assert(showroom.rig_bones>=392)
+    assert(showroom.actor=="lia3d")
     assert(showroom.idle_playing)
     assert(not showroom.imported_meshes.is_empty())
     if capture:
         await get_tree().create_timer(1.45).timeout
         await RenderingServer.frame_post_draw
         assert(get_viewport().get_texture().get_image().save_png("user://wardrobe_cartoon.png")==OK)
-    assert(showroom.actor=="rain_trial" and core.outfit()==old_outfit)
+    assert(showroom.actor=="lia3d" and core.outfit()==old_outfit)
     print("STARLIGHT_CARTOON_IN_GAME_PASS")
     # Exercise real UI effects, not just the native data model.
     core.reset(now())
