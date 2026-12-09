@@ -772,6 +772,7 @@ func choose_outfit(i: int):
         persist()
         sound("reward")
         draw_page(false)
+        if is_instance_valid(showroom) and showroom.has_method("play_action"):showroom.play_action("cheer")
         toast("Novo visual selecionado!")
     else:toast("Moedas insuficientes. Entregue pedidos.")
 
@@ -820,6 +821,7 @@ func mission_action(i: int):
 
 func story_page():
     background(true)
+    if is_instance_valid(active_hero_view):active_hero_view.call_deferred("play_action","wave")
     var beat=mini(12,core.story())
     var chapter=1+mini(2,floori(float(beat)/4.0))
     var heading=panel(scene,Rect2(21,165,678,63),Color("#42273d"),GOLD,17,true)
@@ -905,6 +907,7 @@ func _input(event):
 
 func hero_tap(at: Vector2):
     sound("reward")
+    if is_instance_valid(active_hero_view):active_hero_view.play_action("wave")
     if is_instance_valid(active_hero_view) and is_instance_valid(active_hero_view.avatar):
         var av=active_hero_view.avatar
         var t=av.create_tween()
@@ -1077,6 +1080,7 @@ func run_qa():
         assert(active_hero_view.idle_playing)
         if capture and expected_actor!="lia3d":
             await get_tree().create_timer(.75).timeout
+            if active_hero_view.anim_player!=null:print("STARLIGHT_RIGGED_ACTOR ",expected_actor," clips=",active_hero_view.anim_player.get_animation_list())
             await RenderingServer.frame_post_draw
             assert(get_viewport().get_texture().get_image().save_png("user://story_"+expected_actor+".png")==OK)
     print("STARLIGHT_CARTOON_CAST_PASS")

@@ -23,6 +23,7 @@ var camera: Camera3D
 const CAST_SHADER=preload("res://cast.gdshader")
 const OUTFIT_TOPS=[Color("#f06a92"),Color("#1f9e7a"),Color("#b3123d")]
 var static_model: Node3D
+var anim_player: AnimationPlayer
 
 func material(c: String,metal=0.0,rough=0.6) -> StandardMaterial3D:
     var m=StandardMaterial3D.new()
@@ -283,6 +284,17 @@ func build_avatar():
         model.scale=Vector3.ONE*factor
         model.position=Vector3(-center.x,-bounds.position.y,-center.z)*factor
     if model_name.ends_with("3d"):
+        # 3.17: rigged cast plays its own clips; unrigged models keep the procedural idle.
+        for node in model.find_children("*","AnimationPlayer",true,false):
+            var ap=node as AnimationPlayer
+            if ap.has_animation("idle"):
+                anim_player=ap
+                ap.get_animation("idle").loop_mode=Animation.LOOP_LINEAR
+                ap.play("idle")
+                for sk in model.find_children("*","Skeleton3D",true,false):rig_bones=maxi(rig_bones,sk.get_bone_count())
+                idle_track_count=ap.get_animation("idle").get_track_count()
+                idle_playing=true
+                return
         static_model=model
         idle_playing=true
         return
@@ -299,6 +311,11 @@ func build_avatar():
                 break
         if idle_playing:break
     assert(rig_bones>=40 and idle_playing,"Missing animated skeleton: "+model_name)
+
+func play_action(clip: String):
+    if anim_player==null or not anim_player.has_animation(clip):return
+    anim_player.play(clip,0.2)
+    anim_player.queue("idle")
 
 func find_meshes(n: Node):
     if n is MeshInstance3D:
