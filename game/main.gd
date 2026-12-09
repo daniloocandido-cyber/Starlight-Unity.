@@ -82,7 +82,7 @@ var idle_sparkle: TextureRect
 var drag_target=-1
 
 func _ready():
-    qa="--qa-smoke" in OS.get_cmdline_user_args() or "--qa-capture" in OS.get_cmdline_user_args()
+    qa="--qa-smoke" in OS.get_cmdline_user_args() or "--qa-capture" in OS.get_cmdline_user_args() or "--qa-portraits" in OS.get_cmdline_user_args()
     core=StudioCore.new()
     core.reset(now())
     if not qa and FileAccess.file_exists("user://studio.save"):
@@ -103,7 +103,8 @@ func _ready():
     resized.connect(queue_layout)
     ready_ok=true
     layout()
-    if qa:call_deferred("run_qa")
+    if "--qa-portraits" in OS.get_cmdline_user_args():call_deferred("run_portraits")
+    elif qa:call_deferred("run_qa")
 
 func now() -> int:
     return int(Time.get_unix_time_from_system())
@@ -327,7 +328,7 @@ func background(hero=false):
         vp.msaa_3d=Viewport.MSAA_2X
         sc.add_child(vp)
         var model_view=Wardrobe.new()
-        model_view.actor="rain_trial" if actor=="lia" and cartoon_trial else actor
+        model_view.actor=("rain_trial" if actor=="lia" else "cartoon_"+actor) if cartoon_trial else actor
         active_hero_view=model_view
         model_view.index=core.outfit()
         model_view.room_level=core.room_level()
@@ -424,14 +425,14 @@ func home():
     button(scene,Rect2(554,174,144,108),"Camarim","dress",func():navigate("wardrobe"),true,true)
     button(scene,Rect2(554,292,144,108),"Missões","star",func():navigate("missions"),false,true)
     panel(scene,Rect2(30,h-357,70,3),GOLD,Color.TRANSPARENT,1)
-    var title=label(scene,"Lia • prévia cartoon" if cartoon_trial else "Lia Moraes",Rect2(28,h-346,660,68),42,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
+    var title=label(scene,"Lia • cartoon 3D" if cartoon_trial else "Lia Moraes",Rect2(28,h-346,660,68),42,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
     title.add_theme_font_override("font",editorial)
     title.add_theme_color_override("font_shadow_color",Color("#321427"))
     title.add_theme_constant_override("shadow_offset_y",3)
-    label(scene,"Modelo experimental • Rain Rig (CC) Blender Foundation" if cartoon_trial else "A primeira coleção começa aqui.",Rect2(30,h-281,660,35),16 if cartoon_trial else 22,GOLD)
+    label(scene,"Elenco cartoon em desenvolvimento • Rain Rig (CC)" if cartoon_trial else "A primeira coleção começa aqui.",Rect2(30,h-281,660,35),16 if cartoon_trial else 22,GOLD)
     var order=panel(scene,Rect2(20,h-237,680,115),Color("#fff1dd"),Color("#f0c77f"),22,true)
     panel(order,Rect2(7,6,666,103),Color.TRANSPARENT,Color("#e9cfae"),17)
-    pic(order,"client_head",Rect2(12,9,96,96))
+    pic(order,"cartoon_bianca_head" if cartoon_trial else "client_head",Rect2(12,9,96,96))
     label(order,"AGENDA • 3 CLIENTES",Rect2(117,8,340,30),16,WINE,HORIZONTAL_ALIGNMENT_LEFT,true)
     label(order,ITEM_NAMES[core.goal()],Rect2(117,35,315,40),27,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
     pic(order,"coin",Rect2(120,75,32,32))
@@ -446,7 +447,7 @@ func merge_page():
         var card=panel(scene,Rect2(17+s*230,162,224,146),CREAM,Color("#d9b37e"),19,true)
         var accents=[Color("#c66891"),Color("#559b95"),Color("#c69852")]
         panel(card,Rect2(11,1,202,4),accents[s],Color.TRANSPARENT,2)
-        pic(card,CLIENT_ART[s],Rect2(8,6,55,55))
+        pic(card,["cartoon_bianca_head","cartoon_helena_head","cartoon_head"][s] if cartoon_trial else CLIENT_ART[s],Rect2(8,6,55,55))
         label(card,CLIENTS[s],Rect2(66,6,151,31),21,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
         pic(card,"coin",Rect2(68,35,28,28))
         label(card,"+"+str(core.order_reward(s)),Rect2(100,35,103,28),20,WINE,HORIZONTAL_ALIGNMENT_LEFT,true)
@@ -719,9 +720,9 @@ func wardrobe_page():
     if cartoon_trial:
         var trial_card=panel(scene,Rect2(20,y,680,157),CREAM,Color("#cdb5dc"),17,true)
         label(trial_card,"Laboratório cartoon 3D",Rect2(16,9,648,34),24,WINE,HORIZONTAL_ALIGNMENT_LEFT,true)
-        label(trial_card,"Modelo experimental • piscar, sorrir e mover a cabeça",Rect2(16,48,648,30),17,INK)
+        label(trial_card,"Prévia • expressões, braços, pulsos e dedos",Rect2(16,48,648,30),17,INK)
         label(trial_card,"Rain Rig (CC) Blender Foundation | studio.blender.org",Rect2(16,83,648,26),15,INK)
-        label(trial_card,"CC BY 4.0 • texturas reduzidas e animação adaptada",Rect2(16,113,648,26),15,INK)
+        label(trial_card,"CC BY 4.0 • texturas 2K selecionadas e animação adaptada",Rect2(16,113,648,26),15,INK)
         button(scene,Rect2(20,y+168,334,54),"Comparar original","",toggle_cartoon_trial,false)
         button(scene,Rect2(366,y+168,334,54),"Acessórios","",func():navigate("looks"),false)
         return
@@ -897,6 +898,29 @@ func _process(delta):
         var n=ambient_nodes[i]
         if is_instance_valid(n):n.modulate.a=0.12+0.24*(0.5+0.5*sin(elapsed*0.95+i*1.7))
 
+func run_portraits():
+    for actor_name in ["rain_trial","cartoon_bianca","cartoon_helena"]:
+        var vp=SubViewport.new()
+        vp.size=Vector2i(320,320)
+        vp.own_world_3d=true
+        vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+        vp.msaa_3d=Viewport.MSAA_2X
+        add_child(vp)
+        var model_view=Wardrobe.new()
+        model_view.actor=actor_name
+        model_view.auto_spin=false
+        vp.add_child(model_view)
+        model_view.camera.position=Vector3(0,2.26,2.15)
+        model_view.camera.fov=23
+        model_view.camera.look_at(Vector3(0,2.28,0))
+        await get_tree().create_timer(.8).timeout
+        await RenderingServer.frame_post_draw
+        assert(vp.get_texture().get_image().save_png("user://portrait_"+actor_name+".png")==OK)
+        vp.queue_free()
+        await get_tree().process_frame
+    print("STARLIGHT_CAST_PORTRAITS_PASS")
+    get_tree().quit(0)
+
 func run_qa():
     var test=StudioCore.new()
     test.reset(1000)
@@ -909,7 +933,7 @@ func run_qa():
     var copy=StudioCore.new()
     assert(copy.restore(test.snapshot(),1000))
     assert(copy.coins()==test.coins())
-    for name in ["lia_0","lia_1","lia_2","bianca","helena","rain_trial"]:
+    for name in ["lia_0","lia_1","lia_2","bianca","helena","rain_trial","cartoon_bianca","cartoon_helena"]:
         assert(ResourceLoader.exists("res://art/characters/"+name+".glb"))
         var model=load("res://art/characters/"+name+".glb") as PackedScene
         assert(model!=null)
@@ -930,7 +954,7 @@ func run_qa():
         if p=="home":
             assert(is_instance_valid(active_hero_view))
             assert(active_hero_view.actor=="rain_trial")
-            assert(active_hero_view.rig_bones>=392 and active_hero_view.idle_playing)
+            assert(active_hero_view.rig_bones>=392 and active_hero_view.idle_playing and active_hero_view.idle_track_count>=30)
             print("STARLIGHT_HOME_CARTOON_PASS")
         if p=="wardrobe":
             assert(is_instance_valid(showroom))
@@ -943,6 +967,22 @@ func run_qa():
             await RenderingServer.frame_post_draw
             var image=get_viewport().get_texture().get_image()
             assert(image.save_png("user://"+p+".png")==OK)
+    # Advance the actual first story beats: Bianca, Lia, then Helena.
+    core.reset(now())
+    page="story"
+    for expected_actor in ["cartoon_bianca","rain_trial","cartoon_helena"]:
+        assert(core.advance_story())
+        draw_page(false)
+        await get_tree().process_frame
+        await get_tree().process_frame
+        assert(is_instance_valid(active_hero_view))
+        assert(active_hero_view.actor==expected_actor)
+        assert(active_hero_view.rig_bones>=392 and active_hero_view.idle_playing and active_hero_view.idle_track_count>=30)
+        if capture and expected_actor!="rain_trial":
+            await get_tree().create_timer(.75).timeout
+            await RenderingServer.frame_post_draw
+            assert(get_viewport().get_texture().get_image().save_png("user://story_"+expected_actor+".png")==OK)
+    print("STARLIGHT_CARTOON_CAST_PASS")
     # Keep original dress variants available and independently verified.
     cartoon_trial=false
     if capture:

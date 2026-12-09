@@ -4,6 +4,7 @@ var index=0
 var actor="lia"
 var imported_meshes=[]
 var idle_playing=false
+var idle_track_count=0
 var rig_bones=0
 var room_level=0
 var auto_spin=true
@@ -108,7 +109,7 @@ func _ready():
     light(Vector3(-3,5,4),"#fff0db",0.72,true)
     light(Vector3(4,4,-3),"#ffd2ac",0.48,false)
     light(Vector3(2,2,4),"#dfe7ff",0.34,false)
-    if actor=="rain_trial":
+    if actor=="rain_trial" or actor.begins_with("cartoon_"):
         light(Vector3(-2,2,3),"#fff5f0",0.12,false)
     build_room()
     build_avatar()
@@ -213,7 +214,7 @@ func build_avatar():
     avatar.add_child(model)
     imported_meshes=[]
     find_meshes(model)
-    if actor=="rain_trial":
+    if actor=="rain_trial" or actor.begins_with("cartoon_"):
         for mi in imported_meshes:
             var part=String(mi.name).to_lower()
             if part.contains("eye_cornea") or part.contains("eye_dots"):
@@ -241,6 +242,7 @@ func build_avatar():
         for clip in node.get_animation_list():
             if String(clip).to_lower().contains("idle"):
                 var anim=node.get_animation(clip)
+                idle_track_count=anim.get_track_count()
                 anim.loop_mode=Animation.LOOP_LINEAR
                 node.play(clip)
                 idle_playing=true

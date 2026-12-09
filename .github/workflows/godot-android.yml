@@ -1,8 +1,8 @@
-name: Starlight Studio 3.5 - Cartoon Android Test
+name: Starlight Studio 3.6 - Cartoon Android Test
 on:
   push:
     branches: [cartoon-model-scout]
-    paths: ['game/**', '.github/workflows/godot-android.yml']
+    paths: ['game/**', 'tools/cartoon_cast.py', '.github/workflows/godot-android.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -90,35 +90,17 @@ jobs:
           retention-days: 14
       - uses: actions/download-artifact@v4
         with:
-          name: Starlight-cartoon-mobile-face-test
-          run-id: 48208238956
-          github-token: ${{ github.token }}
-          path: /tmp/starlight-cartoon
-      - name: Install validated cartoon test character
-        shell: bash
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          p=Path('/tmp/starlight-cartoon')
-          r=json.loads((p/'animation-inspection.json').read_text())
-          assert r['passes_animation'] and r['bones']==392
-          m=json.loads((p/'mobile-preparation.json').read_text())
-          assert m['mobile_probe_bytes']<20_000_000
-          assert (p/'Rain-mobile-face-test.glb').stat().st_size==m['mobile_probe_bytes']
-          PY
-          python tools/cartoon_relaxed_pose.py /tmp/starlight-cartoon/Rain-mobile-face-test.glb game/art/characters/rain_trial.glb | tee out/cartoon-pose.log
-          grep -q CARTOON_RELAXED_POSE_PASS out/cartoon-pose.log
-          printf '%s\n' 'Rain Rig (CC) Blender Foundation | studio.blender.org' 'Source: https://studio.blender.org/characters/rain/v3/' 'CC BY 4.0 https://creativecommons.org/licenses/by/4.0/' 'Changes: texture reduction, GLB conversion, custom facial idle, head movement, relaxed arm pose, simplified eye overlays and color styling. Technical sample only, not final Lia design.' > game/art/characters/rain_trial_LICENSE.txt
-      - uses: actions/download-artifact@v4
-        with:
           name: Rain-cartoon-technical-preview
           run-id: 48202835941
           github-token: ${{ github.token }}
           path: /tmp/starlight-cartoon-portrait
-      - name: Prepare real cartoon portrait for header
+      - name: Prepare high-detail animated cartoon cast
+        shell: bash
         run: |
+          set -euo pipefail
+          python tools/cartoon_cast.py /tmp/starlight-cartoon-portrait/Rain-evaluation.glb game/art/characters | tee out/cartoon-cast.log
+          grep -q STARLIGHT_CARTOON_CAST_ASSETS_PASS out/cartoon-cast.log
+          cp game/art/characters/cartoon-cast-report.json out/cartoon-cast-report.json
           python - <<'PY'
           from PIL import Image, ImageOps, ImageDraw
           im=Image.open('/tmp/starlight-cartoon-portrait/face.png').convert('RGB')
@@ -127,8 +109,20 @@ jobs:
           head=ImageOps.fit(crop,(256,256)).convert('RGBA')
           mask=Image.new('L',(256,256));ImageDraw.Draw(mask).ellipse((1,1,254,254),fill=255)
           head.putalpha(mask)
-          head.save('game/art/cartoon_head.png')
+          for name in ('cartoon_head','cartoon_bianca_head','cartoon_helena_head'):
+              head.save('game/art/'+name+'.png')
           PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Starlight-3.6-Cartoon-Cast-GLBs
+          path: |
+            game/art/characters/rain_trial.glb
+            game/art/characters/cartoon_bianca.glb
+            game/art/characters/cartoon_helena.glb
+            game/art/characters/cartoon-cast_LICENSE.txt
+            out/cartoon-cast-report.json
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/cache@v4
         with:
           path: |
@@ -184,10 +178,11 @@ jobs:
           set -euo pipefail
           godot --headless --path game --editor --import 2>&1 | tee out/import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/import.log; then exit 1; fi
-          timeout 75 godot --headless --path game -- --qa-smoke 2>&1 | tee out/smoke.log
+          timeout 150 godot --headless --path game -- --qa-smoke 2>&1 | tee out/smoke.log
           grep -q STARLIGHT_QA_PASS out/smoke.log
           grep -q STARLIGHT_CARTOON_IN_GAME_PASS out/smoke.log
           grep -q STARLIGHT_HOME_CARTOON_PASS out/smoke.log
+          grep -q STARLIGHT_CARTOON_CAST_PASS out/smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/smoke.log; then exit 1; fi
       - name: Capture real desktop renderer screenshots
         shell: bash
@@ -196,12 +191,26 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libgl1-mesa-dri
           mkdir -p out/screens
-          LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s '-screen 0 900x1600x24' godot --path game --rendering-method gl_compatibility --resolution 720x1280 -- --qa-capture 2>&1 | tee out/render.log
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 120 xvfb-run -a -s '-screen 0 900x1600x24' godot --path game --rendering-method gl_compatibility --resolution 720x1280 -- --qa-portraits 2>&1 | tee out/portraits.log
+          grep -q STARLIGHT_CAST_PORTRAITS_PASS out/portraits.log
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image, ImageDraw, ImageOps
+          root=Path.home()/".local/share/godot/app_userdata/Starlight Studio"
+          for actor,dest in [("rain_trial","cartoon_head"),("cartoon_bianca","cartoon_bianca_head"),("cartoon_helena","cartoon_helena_head")]:
+              im=ImageOps.fit(Image.open(root/("portrait_"+actor+".png")).convert("RGBA"),(256,256))
+              mask=Image.new("L",(256,256));ImageDraw.Draw(mask).ellipse((1,1,254,254),fill=255)
+              im.putalpha(mask);im.save("game/art/"+dest+".png")
+          PY
+          godot --headless --path game --editor --import 2>&1 | tee out/portrait-import.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/portrait-import.log; then exit 1; fi
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 300 xvfb-run -a -s '-screen 0 900x1600x24' godot --path game --rendering-method gl_compatibility --resolution 720x1280 -- --qa-capture 2>&1 | tee out/render.log
           grep -q STARLIGHT_QA_PASS out/render.log
           grep -q STARLIGHT_CARTOON_IN_GAME_PASS out/render.log
           grep -q STARLIGHT_HOME_CARTOON_PASS out/render.log
+          grep -q STARLIGHT_CARTOON_CAST_PASS out/render.log
           cp "$HOME/.local/share/godot/app_userdata/Starlight Studio/"*.png out/screens/
-          for n in home merge wardrobe looks missions story merge_effect wardrobe_emerald wardrobe_ruby wardrobe_cartoon; do
+          for n in home merge wardrobe looks missions story merge_effect wardrobe_emerald wardrobe_ruby wardrobe_cartoon story_cartoon_bianca story_cartoon_helena portrait_rain_trial portrait_cartoon_bianca portrait_cartoon_helena; do
             test -s "out/screens/$n.png"
           done
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/render.log; then exit 1; fi
@@ -209,26 +218,27 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.5-cartoon-test.apk" 2>&1 | tee out/export.log
-          test -s out/Starlight-Studio-v3.5-cartoon-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v3.5-cartoon-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v3.5-cartoon-test.apk
-          unzip -l out/Starlight-Studio-v3.5-cartoon-test.apk | grep 'lib/arm64-v8a/libstudio'
-          unzip -tq out/Starlight-Studio-v3.5-cartoon-test.apk
-          sha256sum out/Starlight-Studio-v3.5-cartoon-test.apk
-          ls -lh out/Starlight-Studio-v3.5-cartoon-test.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.6-cartoon-test.apk" 2>&1 | tee out/export.log
+          test -s out/Starlight-Studio-v3.6-cartoon-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v3.6-cartoon-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v3.6-cartoon-test.apk
+          unzip -l out/Starlight-Studio-v3.6-cartoon-test.apk | grep 'lib/arm64-v8a/libstudio'
+          unzip -tq out/Starlight-Studio-v3.6-cartoon-test.apk
+          sha256sum out/Starlight-Studio-v3.6-cartoon-test.apk
+          ls -lh out/Starlight-Studio-v3.6-cartoon-test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.5-Cartoon-Test-APK
-          path: out/Starlight-Studio-v3.5-cartoon-test.apk
+          name: Starlight-Studio-3.6-Cartoon-Test-APK
+          path: out/Starlight-Studio-v3.6-cartoon-test.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.5-Cartoon-Test-QA
+          name: Starlight-Studio-3.6-Cartoon-Test-QA
           path: |
             out/*.log
+            out/cartoon-cast-report.json
             out/screens/*.png
           if-no-files-found: warn
           retention-days: 14
