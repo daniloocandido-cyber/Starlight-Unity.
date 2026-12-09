@@ -99,6 +99,19 @@ func _ready():
     pano.panorama=load("res://art/studio_env.jpg")
     sky.sky_material=pano
     env.sky=sky
+    # 3.10: Mobile renderer look - filmic tonemapping, soft glow and studio reflections.
+    env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
+    env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+    env.tonemap_exposure=1.12
+    env.tonemap_white=6.0
+    env.glow_enabled=true
+    env.glow_intensity=0.45
+    env.glow_strength=0.9
+    env.glow_bloom=0.04
+    env.glow_hdr_threshold=1.1
+    env.adjustment_enabled=true
+    env.adjustment_saturation=1.08
+    env.adjustment_contrast=1.04
     var world=WorldEnvironment.new()
     world.environment=env
     add_child(world)

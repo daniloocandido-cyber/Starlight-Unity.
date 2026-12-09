@@ -1,11 +1,11 @@
-name: Starlight Studio 3.9 - Cartoon Android Test
+name: Starlight Studio 3.10 - Mobile renderer
 on:
   push:
-    branches: [cartoon-model-scout]
+    branches: [claude/starlight-3.10]
     paths: ['game/**', 'tools/**', '.github/workflows/godot-android.yml']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   actions: read
 jobs:
   studio:
@@ -71,24 +71,48 @@ jobs:
             /tmp/starlight-renders/*.png
           if-no-files-found: error
           retention-days: 14
+      # The Rain source GLB lives in a permanent release, so builds no longer depend on an expiring artifact.
+      - name: Get Rain source from permanent release
+        id: rainsrc
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/starlight-cartoon-portrait
+          if gh release download rain-source-v1 --repo "$GITHUB_REPOSITORY" -D /tmp/starlight-cartoon-portrait; then
+            echo found=true >> "$GITHUB_OUTPUT"
+          else
+            echo found=false >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/download-artifact@v4
+        if: steps.rainsrc.outputs.found != 'true'
         with:
           name: Rain-cartoon-technical-preview
           run-id: 48202835941
           github-token: ${{ github.token }}
           path: /tmp/starlight-cartoon-portrait
+      - name: Save Rain source as permanent release
+        if: steps.rainsrc.outputs.found != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd /tmp/starlight-cartoon-portrait
+          ls -la
+          gh release create rain-source-v1 --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "Rain source (CC BY 4.0) - build input" \
+            --notes "Rain Rig (CC) Blender Foundation | studio.blender.org - https://studio.blender.org/characters/rain/v3/ - CC BY 4.0. Weighted GLB used as build input for the cartoon cast." \
+            Rain-evaluation.glb face.png
       - name: Prepare high-detail animated cartoon cast
         shell: bash
         run: |
           set -euo pipefail
           python tools/cartoon_cast.py /tmp/starlight-cartoon-portrait/Rain-evaluation.glb game/art/characters | tee out/cartoon-cast.log
           grep -q STARLIGHT_CARTOON_CAST_ASSETS_PASS out/cartoon-cast.log
-          python tools/cartoon_identity.py game/art/characters | tee out/cartoon-identity.log
-          grep -q STARLIGHT_CARTOON_IDENTITY_PASS out/cartoon-identity.log
-          python tools/cartoon_repair.py game/art/characters /tmp/starlight-cartoon-portrait/Rain-evaluation.glb out/garment-repair.json | tee out/garment-repair.log
-          grep -q STARLIGHT_GARMENT_REPAIR_PASS out/garment-repair.log
-          printf '\n3.9: continuous garment surface and material partition; head and hair refinement with preserved skin attributes.\n' >> game/art/characters/cartoon-cast_LICENSE.txt
-          cp game/art/characters/cartoon-identity-report.json out/cartoon-identity-report.json
+          # 3.10: the procedural identity and repair passes (face/torso morphs, generated hair and
+          # garments) caused face creases, blocky hair and clipping. The original Rain geometry is kept.
+          printf '\n3.10: original Rain face, hair and garment geometry; colour profiles and idle animation only.\n' >> game/art/characters/cartoon-cast_LICENSE.txt
           cp game/art/characters/cartoon-cast-report.json out/cartoon-cast-report.json
           rm -f game/art/characters/lia_*.glb game/art/characters/bianca.glb game/art/characters/helena.glb
           test "$(find game/art/characters -maxdepth 1 -name '*.glb' | wc -l)" -eq 3
@@ -107,16 +131,13 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-3.9-Cartoon-Cast-GLBs
+          name: Starlight-3.10-Cartoon-Cast-GLBs
           path: |
             game/art/characters/rain_trial.glb
             game/art/characters/cartoon_bianca.glb
             game/art/characters/cartoon_helena.glb
             game/art/characters/cartoon-cast_LICENSE.txt
             out/cartoon-cast-report.json
-            out/cartoon-identity-report.json
-            out/garment-repair.json
-            out/quad-source/*.obj
           if-no-files-found: error
           retention-days: 14
       - uses: actions/cache@v4
@@ -185,9 +206,9 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb libgl1-mesa-dri
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-vulkan-drivers vulkan-tools
           mkdir -p out/screens
-          LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s '-screen 0 900x1600x24' godot --path game --rendering-method gl_compatibility --resolution 720x1280 -- --qa-portraits 2>&1 | tee out/portraits.log
+          timeout 600 xvfb-run -a -s '-screen 0 900x1600x24' godot --path game --rendering-driver vulkan --rendering-method mobile --resolution 720x1280 -- --qa-portraits 2>&1 | tee out/portraits.log
           grep -q STARLIGHT_CAST_PORTRAITS_PASS out/portraits.log
           python - <<'PY'
           from pathlib import Path
@@ -202,7 +223,7 @@ jobs:
           PY
           godot --headless --path game --editor --import 2>&1 | tee out/portrait-import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/portrait-import.log; then exit 1; fi
-          LIBGL_ALWAYS_SOFTWARE=1 timeout 300 xvfb-run -a -s '-screen 0 900x1600x24' godot --path game --rendering-method gl_compatibility --resolution 720x1280 -- --qa-capture 2>&1 | tee out/render.log
+          timeout 900 xvfb-run -a -s '-screen 0 900x1600x24' godot --path game --rendering-driver vulkan --rendering-method mobile --resolution 720x1280 -- --qa-capture 2>&1 | tee out/render.log
           grep -q STARLIGHT_QA_PASS out/render.log
           grep -q STARLIGHT_CARTOON_IN_GAME_PASS out/render.log
           grep -q STARLIGHT_HOME_CARTOON_PASS out/render.log
@@ -216,30 +237,56 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.9-cartoon-test.apk" 2>&1 | tee out/export.log
-          test -s out/Starlight-Studio-v3.9-cartoon-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v3.9-cartoon-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v3.9-cartoon-test.apk
-          unzip -l out/Starlight-Studio-v3.9-cartoon-test.apk | grep 'lib/arm64-v8a/libstudio'
-          unzip -tq out/Starlight-Studio-v3.9-cartoon-test.apk
-          if unzip -Z1 out/Starlight-Studio-v3.9-cartoon-test.apk | grep -E '/(lia_[012]|bianca|helena)\.glb(\.|$)'; then echo "Legacy character in APK"; exit 1; fi
-          sha256sum out/Starlight-Studio-v3.9-cartoon-test.apk
-          ls -lh out/Starlight-Studio-v3.9-cartoon-test.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.10.apk" 2>&1 | tee out/export.log
+          test -s out/Starlight-Studio-v3.10.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v3.10.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v3.10.apk
+          unzip -l out/Starlight-Studio-v3.10.apk | grep 'lib/arm64-v8a/libstudio'
+          unzip -tq out/Starlight-Studio-v3.10.apk
+          if unzip -Z1 out/Starlight-Studio-v3.10.apk | grep -E '/(lia_[012]|bianca|helena)\.glb(\.|$)'; then echo "Legacy character in APK"; exit 1; fi
+          sha256sum out/Starlight-Studio-v3.10.apk
+          ls -lh out/Starlight-Studio-v3.10.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.9-Cartoon-Test-APK
-          path: out/Starlight-Studio-v3.9-cartoon-test.apk
+          name: Starlight-Studio-3.10-APK
+          path: out/Starlight-Studio-v3.10.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.9-Cartoon-Test-QA
+          name: Starlight-Studio-3.10-QA
           path: |
             out/*.log
             out/cartoon-cast-report.json
-            out/cartoon-identity-report.json
-            out/garment-repair.json
             out/screens/*.png
           if-no-files-found: warn
           retention-days: 14
+      - name: Publish APK as a release (direct download on the phone)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="v3.10-build-${{ github.run_number }}"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Starlight Studio 3.10 (build ${{ github.run_number }})" \
+            --notes "Renderer Mobile (Vulkan), iluminação nova e personagens com a geometria original da Rain. Teste: instale por cima da 3.9." \
+            out/Starlight-Studio-v3.10.apk
+      - name: Push QA screenshots and logs to the qa-captures branch
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          mkdir -p /tmp/qa
+          cp out/*.log out/*.json /tmp/qa/ 2>/dev/null || true
+          cp out/screens/*.png /tmp/qa/ 2>/dev/null || true
+          cp "$HOME/.local/share/godot/app_userdata/Starlight Studio/"*.png /tmp/qa/ 2>/dev/null || true
+          echo "run ${{ github.run_id }} sha $GITHUB_SHA job ${{ job.status }}" > /tmp/qa/RUN.txt
+          cd /tmp/qa
+          git init -q -b qa-captures
+          git add -A
+          git -c user.name="starlight-ci" -c user.email="ci@users.noreply.github.com" commit -q -m "QA ${{ github.run_id }}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" qa-captures
