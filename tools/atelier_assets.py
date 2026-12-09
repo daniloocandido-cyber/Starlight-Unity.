@@ -166,14 +166,47 @@ def render_image(name,objects,size,character=False,headshot=False):
         raise RuntimeError("Missing or incomplete render: "+name)
     print("Rendered:",name,rendered.stat().st_size,flush=True)
 
-for name,source,color,cloth in (
-    ("lia_0","lia",(.71,.20,.39),True),
-    ("lia_1","lia",(.08,.43,.37),True),
-    ("lia_2","lia",(.48,.04,.10),True),
-    ("bianca","bianca",(.53,.07,.21),False),
-    ("helena","helena",None,False)
-):
-    export_character(name,source,color,cloth)
+def preview_rigged(name):
+    # Preserve the original weighted mesh, armature, clips and materials.
+    # Normalize only this Blender preview, never rewrite the runtime GLB.
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(CHAR/(name+".glb")))
+    objects=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+    rigs=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
+    if not objects or not rigs:raise RuntimeError("Rigged mesh missing: "+name)
+    for rig in rigs:
+        ad=rig.animation_data
+        if ad:
+            idle=next((a for a in bpy.data.actions if "idle" in a.name.lower()),None)
+            if idle:
+                for track in ad.nla_tracks:track.mute=True
+                ad.action=idle
+    bpy.context.scene.frame_set(12)
+    bpy.context.view_layer.update()
+    # Use the evaluated mesh bounds, including the idle pose.
+    depsgraph=bpy.context.evaluated_depsgraph_get()
+    pts=[o.evaluated_get(depsgraph).matrix_world@Vector(v) for o in objects for v in o.evaluated_get(depsgraph).bound_box]
+    lo=Vector(tuple(min(v[i] for v in pts) for i in range(3)))
+    hi=Vector(tuple(max(v[i] for v in pts) for i in range(3)))
+    size=hi-lo
+    if size.z<0.5:raise RuntimeError("Invalid humanoid bounds "+name)
+    scale=2.55/size.z
+    root=bpy.data.objects.new("Preview normalization",None)
+    bpy.context.scene.collection.objects.link(root)
+    for o in list(bpy.context.scene.objects):
+        if o!=root and o.parent is None:
+            world=o.matrix_world.copy()
+            o.parent=root
+            o.matrix_world=world
+    root.scale=(scale,scale,scale)
+    root.location=-Vector(((lo.x+hi.x)*.5,(lo.y+hi.y)*.5,lo.z))*scale
+    bpy.context.view_layer.update()
+    render_image(name+"_outfit",objects,size*scale,character=True)
+    if name in ("lia_0","bianca","helena"):render_image(name+"_head",objects,size*scale,headshot=True)
+    print("RIGGED_PREVIEW",name,flush=True)
+
+for name in ("lia_0","lia_1","lia_2","bianca","helena"):
+    preview_rigged(name)
 for name in ("perfume","bag","bow","dress","heels","necklace","crown","generator"):
     objects,size=load_model(name)
     if name=="bag":recolor(objects,(.30,.055,.11),"black")

@@ -878,10 +878,8 @@ func run_qa():
         if p=="wardrobe":
             assert(is_instance_valid(showroom))
             assert(not showroom.imported_meshes.is_empty())
-            var has_morph=false
-            for mi in showroom.imported_meshes:
-                if mi.get_blend_shape_count()>=3:has_morph=true
-            assert(has_morph)
+            assert(showroom.rig_bones>=40)
+            assert(showroom.idle_playing)
         if capture:
             await get_tree().create_timer(0.42).timeout
             await RenderingServer.frame_post_draw
@@ -910,5 +908,5 @@ func run_qa():
         await RenderingServer.frame_post_draw
         assert(get_viewport().get_texture().get_image().save_png("user://merge_effect.png")==OK)
     await get_tree().create_timer(0.75).timeout
-    print("STARLIGHT_QA_PASS: imported CC0 meshes, blend shapes, two item chains, wardrobe, missions, six scenes and merge animation")
+    print("STARLIGHT_QA_PASS: imported rigged human meshes, skeletal idle, two item chains, wardrobe, missions, six scenes and merge animation")
     get_tree().quit(0)

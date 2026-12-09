@@ -1,8 +1,10 @@
 extends Node3D
-# Textured CC0 fashion meshes adapted for Starlight, with authored morph animation.
+# MakeHuman-based, skinned human characters with imported skeletal clips.
 var index=0
 var actor="lia"
 var imported_meshes=[]
+var idle_playing=false
+var rig_bones=0
 var room_level=0
 var auto_spin=true
 var yaw=0.0
@@ -201,6 +203,34 @@ func build_avatar():
     imported_meshes=[]
     find_meshes(model)
     assert(not imported_meshes.is_empty(),"Imported model has no mesh")
+    # Fit the imported human to the existing room without modifying its skeleton.
+    var bounds=AABB()
+    var first=true
+    for mi in imported_meshes:
+        var local_transform=model.global_transform.affine_inverse()*mi.global_transform
+        var box_bounds=local_transform*mi.get_aabb()
+        if first:
+            bounds=box_bounds
+            first=false
+        else:bounds=bounds.merge(box_bounds)
+    assert(bounds.size.y>0.5,"Invalid character bounds")
+    if bounds.size.y>0.5:
+        var factor=2.55/bounds.size.y
+        var center=bounds.get_center()
+        model.scale=Vector3.ONE*factor
+        model.position=Vector3(-center.x,-bounds.position.y,-center.z)*factor
+    for node in model.find_children("*","Skeleton3D",true,false):
+        rig_bones=maxi(rig_bones,node.get_bone_count())
+    for node in model.find_children("*","AnimationPlayer",true,false):
+        for clip in node.get_animation_list():
+            if String(clip).to_lower().contains("idle"):
+                var anim=node.get_animation(clip)
+                anim.loop_mode=Animation.LOOP_LINEAR
+                node.play(clip)
+                idle_playing=true
+                break
+        if idle_playing:break
+    assert(rig_bones>=40 and idle_playing,"Missing animated skeleton: "+model_name)
 
 func find_meshes(n: Node):
     if n is MeshInstance3D:
@@ -216,10 +246,4 @@ func _process(delta: float):
     if auto_spin:target_yaw=.13+.16*sin(elapsed*.46)
     yaw=lerpf(yaw,target_yaw,minf(1.0,delta*5))
     avatar.rotation.y=yaw
-    for mi in imported_meshes:
-        if not is_instance_valid(mi):continue
-        for i in range(mi.get_blend_shape_count()):
-            var name=String(mi.mesh.get_blend_shape_name(i))
-            if name=="Breathing":mi.set_blend_shape_value(i,.55+.40*sin(elapsed*2.0))
-            elif name=="WeightShift":mi.set_blend_shape_value(i,.45*sin(elapsed*.85))
-            elif name=="FabricMotion":mi.set_blend_shape_value(i,.40*sin(elapsed*1.9))
+    # Imported AnimationPlayer drives the weighted human; no vertex-warp fake breathing.

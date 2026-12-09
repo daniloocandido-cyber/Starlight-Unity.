@@ -1,17 +1,2 @@
-# Licensed third-party art
-
-All listed Mint Modeler GLBs are published as CC0 1.0 Universal. Source references and fixed download addresses are recorded in tools/asset_sources.json. Starlight adapts the character textures, proportions by uniform scaling, morph targets and product icon lighting. No models or files are extracted from proprietary games. Download failure stops the build. Original procedural graphics are retained for items without an external model; the old primitive avatar is removed.
-
-- lia: https://mint.gg/free-3d-models/woman-in-evening-gown
-- bianca: https://mint.gg/free-3d-models/woman-in-cocktail-dress
-- helena: https://mint.gg/free-3d-models/businesswoman-character
-- perfume: https://mint.gg/free-3d-models/glass-perfume-bottle
-- bag: https://mint.gg/free-3d-models/black-leather-handbag
-- bow: https://mint.gg/free-3d-models/red-christmas-bow
-- dress: https://mint.gg/free-3d-models/princess-ball-gown
-- heels: https://mint.gg/free-3d-models/platform-high-heel-shoes
-- necklace: https://mint.gg/free-3d-models/pearl-necklace
-- crown: https://mint.gg/free-3d-models/princess-tiara
-- generator: https://mint.gg/free-3d-models/sewing-machine
-
-CC0: https://creativecommons.org/publicdomain/zero/1.0/
+# Third-party art — rigged character preview
+Character base: MakeHuman core assets (CC0-1.0), generated using Ara 3D Gen CLI version 0.25.0 (MIT). Source: https://github.com/olatunde85/3d-gen ; MakeHuman license: https://www.makehumancommunity.org/about/license.html . The generator's exported license and parameters are archived in CI. Motion clips: see exported license and the CMU Graphics Lab Motion Capture Database, https://mocap.cs.cmu.edu/ . The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. No standalone resale of motion capture. No proprietary game extraction. The original Starlight character designs are specified in tools/characters. The eight item GLBs continue to use the previous pinned Mint CC0 sources in tools/asset_sources.json. The original 3.1 branch remains available.

@@ -1,25 +1,4 @@
 {
-  "lia": {
-    "source": "https://mint.gg/free-3d-models/woman-in-evening-gown",
-    "url": "https://cdn.mint.gg/owned-artifacts/0c4c7115f3bb505affd6f2781616f764e50a8d487c6719f1714d331ada5bff90",
-    "license": "CC0-1.0",
-    "sha256": "62a99e58273da3664ca228da175556fd965f926e047b05f7810e044ac042cae7",
-    "bytes": 1380340
-  },
-  "bianca": {
-    "source": "https://mint.gg/free-3d-models/woman-in-cocktail-dress",
-    "url": "https://cdn.mint.gg/owned-artifacts/8111f09d4f7d0dea01a3b3103389a6aec0e6e629b217bca3a891be4209625a4d",
-    "license": "CC0-1.0",
-    "sha256": "b8868bdd6503cb74c95df69aa596564236cd1dfb01af205e6cff6004a4f579ac",
-    "bytes": 1303944
-  },
-  "helena": {
-    "source": "https://mint.gg/free-3d-models/businesswoman-character",
-    "url": "https://cdn.mint.gg/owned-artifacts/d52d6615009fe29fe71967b71bbe933560bf6237cddb1cb72d70c677aff75ec0",
-    "license": "CC0-1.0",
-    "sha256": "e2800d137c3932709ae16f2a7ee9ba240e43ab22410327ce1153b6690ea5d2eb",
-    "bytes": 1361328
-  },
   "perfume": {
     "source": "https://mint.gg/free-3d-models/glass-perfume-bottle",
     "url": "https://cdn.mint.gg/owned-artifacts/fe7915df4cff7fcad4a915411b60916b5b85fdb5059ad4de52e51ce4c2d3e78d",
