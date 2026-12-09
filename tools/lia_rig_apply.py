@@ -1,0 +1,128 @@
+# 3.18: skins the optimized Hunyuan3D Lia with the Miora skeleton and writes her clips.
+# Usage: python tools/lia_rig_apply.py <optimized.glb> tools/cast/lia_rig.npz <out.glb>
+# The skeleton and skin weights come from Miora (Tencent) auto-rigging of a lighter copy of
+# the same model; weights are transferred to the high-quality mesh by nearest point.
+import sys, json, struct, numpy as np
+from scipy.spatial import cKDTree
+
+def q2m(q):
+    x, y, z, w = q
+    return np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)], [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)], [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])
+
+def node_matrix(nd):
+    if 'matrix' in nd: return np.array(nd['matrix'], float).reshape(4, 4).T
+    M = np.eye(4)
+    M[:3, :3] = q2m(nd.get('rotation', [0, 0, 0, 1])) * np.array(nd.get('scale', [1, 1, 1]))
+    M[:3, 3] = nd.get('translation', [0, 0, 0])
+    return M
+
+def load(path):
+    raw = open(path, 'rb').read(); n = struct.unpack_from('<I', raw, 12)[0]
+    j = json.loads(raw[20:20+n]); bn = struct.unpack_from('<I', raw, 20+n)[0]; b = raw[28+n:28+n+bn]
+    def acc(i):
+        a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; o = v.get('byteOffset', 0)+a.get('byteOffset', 0)
+        comp = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
+        dt = {5126: '<f4', 5125: '<u4', 5123: '<u2', 5121: 'u1'}[a['componentType']]
+        arr = np.frombuffer(b, dtype=dt, count=a['count']*comp, offset=o).astype(np.float64 if dt == '<f4' else np.int64)
+        return arr.reshape(a['count'], comp) if comp > 1 else arr
+    def image(ti):
+        im = j['images'][j['textures'][ti]['source']]; v = j['bufferViews'][im['bufferView']]; o = v.get('byteOffset', 0)
+        return b[o:o+v['byteLength']], im.get('mimeType', 'image/jpeg')
+    parent = {c: i for i, nd in enumerate(j['nodes']) for c in nd.get('children', [])}
+    def world(i):
+        M = node_matrix(j['nodes'][i])
+        return world(parent[i]) @ M if i in parent else M
+    P, N, UV, I = [], [], [], []; mat = None; base = 0
+    for ni, nd in enumerate(j['nodes']):
+        if 'mesh' not in nd: continue
+        W = world(ni); Wn = np.linalg.inv(W[:3, :3]).T
+        for p in j['meshes'][nd['mesh']]['primitives']:
+            at = p['attributes']; pos = acc(at['POSITION'])
+            P.append(pos @ W[:3, :3].T + W[:3, 3]); N.append(acc(at['NORMAL']) @ Wn.T)
+            UV.append(acc(at['TEXCOORD_0'])); I.append(acc(p['indices']).reshape(-1, 3)+base); base += len(pos)
+            if mat is None and 'material' in p: mat = j['materials'][p['material']]
+    P = np.concatenate(P); N = np.concatenate(N); N /= np.linalg.norm(N, axis=1, keepdims=True)+1e-12
+    tex = {}
+    if mat:
+        pbr = mat.get('pbrMetallicRoughness', {})
+        if 'baseColorTexture' in pbr: tex['base'] = image(pbr['baseColorTexture']['index'])
+        if 'normalTexture' in mat: tex['normal'] = image(mat['normalTexture']['index'])
+    return P, N, np.concatenate(UV), np.concatenate(I), tex
+
+def main(src, rig, out):
+    P, N, UV, I, tex = load(src)
+    z = np.load(rig)
+    S = z['src_pos'].astype(float)
+    # Map the Hunyuan mesh into Miora's normalized space (height 1, centred, feet at 0).
+    lo, hi = P.min(0), P.max(0); slo, shi = S.min(0), S.max(0)
+    s = (shi[1]-slo[1])/(hi[1]-lo[1])
+    c = (lo+hi)/2; sc = (slo+shi)/2
+    Q = (P-np.array([c[0], lo[1], c[2]]))*s+np.array([sc[0], slo[1], sc[2]])
+    d, nn = cKDTree(S).query(Q, k=4)
+    w = 1.0/(d+1e-5)**2; w /= w.sum(1, keepdims=True)
+    J = z['src_joints'].astype(int); Wt = z['src_weights'].astype(float)
+    nj = len(z['joints']); acc = np.zeros((len(Q), nj))
+    for k in range(4):
+        for m in range(4): np.add.at(acc, (np.arange(len(Q)), J[nn[:, k], m]), w[:, k]*Wt[nn[:, k], m])
+    top = np.argsort(-acc, axis=1)[:, :4]; tw = np.take_along_axis(acc, top, 1); tw /= tw.sum(1, keepdims=True)
+    print('STARLIGHT_LIA_TRANSFER verts', len(Q), 'tris', len(I), 'scale', round(s, 4), 'median_dist_mm', round(float(np.median(d[:, 0]))*1000, 2))
+    blobs = []; views = []; accessors = []
+    def add(data, target=None):
+        blobs.append(data); views.append({'buffer': 0, 'byteLength': len(data), **({'target': target} if target else {})}); return len(views)-1
+    def addacc(arr, ctype, typ, target=None, minmax=False, normalized=False):
+        v = add(np.ascontiguousarray(arr).tobytes(), target)
+        a = {'bufferView': v, 'componentType': ctype, 'count': int(arr.shape[0]), 'type': typ}
+        if minmax: a['min'] = np.asarray(arr).min(0).tolist() if arr.ndim > 1 else [float(arr.min())]; a['max'] = np.asarray(arr).max(0).tolist() if arr.ndim > 1 else [float(arr.max())]
+        accessors.append(a); return len(accessors)-1
+    a_pos = addacc(Q.astype(np.float32), 5126, 'VEC3', 34962, True)
+    a_nor = addacc(N.astype(np.float32), 5126, 'VEC3', 34962)
+    a_uv = addacc(UV.astype(np.float32), 5126, 'VEC2', 34962)
+    a_j = addacc(top.astype(np.uint8), 5121, 'VEC4', 34962)
+    a_w = addacc(tw.astype(np.float32), 5126, 'VEC4', 34962)
+    a_i = addacc(I.reshape(-1).astype(np.uint32), 5125, 'SCALAR', 34963)
+    ibm = z['ibm'].transpose(0, 2, 1).reshape(-1, 16).astype(np.float32)
+    a_ibm = addacc(ibm, 5126, 'MAT4')
+    names = [str(x) for x in z['joints']]; parents = z['parents']
+    nodes = [{'name': 'Armature', 'children': []}, {'name': 'lia', 'mesh': 0, 'skin': 0}]
+    nodes[0]['children'].append(1)
+    jnode = {}
+    for k, nm in enumerate(names):
+        jnode[k] = len(nodes)
+        nodes.append({'name': nm, 'translation': z['bindT'][k].tolist(), 'rotation': z['bindR'][k].tolist()})
+    for k in range(len(names)):
+        if parents[k] < 0: nodes[0]['children'].append(jnode[k])
+        else: nodes[jnode[parents[k]]].setdefault('children', []).append(jnode[k])
+    images = []; textures = []; material = {'name': 'lia_mat', 'pbrMetallicRoughness': {'metallicFactor': 0.0, 'roughnessFactor': 0.85}}
+    for key, (data, mime) in tex.items():
+        images.append({'bufferView': add(data), 'mimeType': mime}); textures.append({'source': len(images)-1, 'sampler': 0})
+        if key == 'base': material['pbrMetallicRoughness']['baseColorTexture'] = {'index': len(textures)-1}
+        else: material['normalTexture'] = {'index': len(textures)-1}
+    anims = []
+    for clip in ('idle', 'clap', 'cheer', 'wave', 'twirl'):
+        R = z[clip+'_R'].astype(np.float32); T = z[clip+'_T'].astype(np.float32)
+        times = (np.arange(len(R))/30.0).astype(np.float32)
+        a_t = addacc(times, 5126, 'SCALAR', None, True)
+        samplers = []; channels = []
+        for k in range(len(names)):
+            samplers.append({'input': a_t, 'output': addacc(R[:, k], 5126, 'VEC4'), 'interpolation': 'LINEAR'})
+            channels.append({'sampler': len(samplers)-1, 'target': {'node': jnode[k], 'path': 'rotation'}})
+            if np.abs(T[:, k]-T[0, k]).max() > 1e-5:
+                samplers.append({'input': a_t, 'output': addacc(T[:, k], 5126, 'VEC3'), 'interpolation': 'LINEAR'})
+                channels.append({'sampler': len(samplers)-1, 'target': {'node': jnode[k], 'path': 'translation'}})
+        anims.append({'name': clip, 'samplers': samplers, 'channels': channels})
+    buf = b''
+    for k, data in enumerate(blobs):
+        buf += b'\0'*((-len(buf)) % 4); views[k]['byteOffset'] = len(buf); buf += data
+    buf += b'\0'*((-len(buf)) % 4)
+    prim = {'attributes': {'POSITION': a_pos, 'NORMAL': a_nor, 'TEXCOORD_0': a_uv, 'JOINTS_0': a_j, 'WEIGHTS_0': a_w}, 'indices': a_i, 'material': 0}
+    g = {'asset': {'version': '2.0', 'generator': 'starlight-lia-rig'}, 'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': nodes,
+         'meshes': [{'name': 'lia', 'primitives': [prim]}], 'skins': [{'joints': [jnode[k] for k in range(len(names))], 'inverseBindMatrices': a_ibm, 'skeleton': jnode[int(np.nonzero(parents < 0)[0][0])]}],
+         'materials': [material], 'textures': textures, 'images': images, 'samplers': [{'magFilter': 9729, 'minFilter': 9987}],
+         'animations': anims, 'accessors': accessors, 'bufferViews': views, 'buffers': [{'byteLength': len(buf)}]}
+    js = json.dumps(g, separators=(',', ':')).encode(); js += b' '*((-len(js)) % 4)
+    data = struct.pack('<III', 0x46546C67, 2, 28+len(js)+len(buf))+struct.pack('<II', len(js), 0x4E4F534A)+js+struct.pack('<II', len(buf), 0x004E4942)+buf
+    open(out, 'wb').write(data)
+    print('STARLIGHT_LIA_RIG_PASS', out, round(len(data)/1e6, 1), 'MB clips', [a['name'] for a in anims])
+
+if __name__ == '__main__':
+    main(*sys.argv[1:4])

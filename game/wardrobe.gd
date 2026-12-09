@@ -24,6 +24,9 @@ const CAST_SHADER=preload("res://cast.gdshader")
 const OUTFIT_TOPS=[Color("#f06a92"),Color("#1f9e7a"),Color("#b3123d")]
 var static_model: Node3D
 var anim_player: AnimationPlayer
+var showcase=false
+var showcase_step=0
+const SHOWCASE=["wave","twirl","cheer","clap"]
 
 func material(c: String,metal=0.0,rough=0.6) -> StandardMaterial3D:
     var m=StandardMaterial3D.new()
@@ -237,14 +240,8 @@ func build_avatar():
     avatar.add_child(model)
     imported_meshes=[]
     find_meshes(model)
-    if model_name=="lia3d":
-        for mi in imported_meshes:
-            var sm=ShaderMaterial.new()
-            sm.shader=CAST_SHADER
-            sm.set_shader_parameter("top_color",OUTFIT_TOPS[clampi(index,0,2)])
-            sm.set_shader_parameter("top_mix",0.0 if (index==0 or model_name!="lia3d") else 1.0)
-            mi.material_override=sm
-            mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+    if model_name.ends_with("3d"):
+        for mi in imported_meshes:mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     if actor=="rain_trial" or actor.begins_with("cartoon_"):
         for mi in imported_meshes:
             var part=String(mi.name).to_lower()
@@ -284,13 +281,17 @@ func build_avatar():
         model.scale=Vector3.ONE*factor
         model.position=Vector3(-center.x,-bounds.position.y,-center.z)*factor
     if model_name.ends_with("3d"):
-        # 3.17: rigged cast plays its own clips; unrigged models keep the procedural idle.
+        # 3.18: Lia carries the Miora skeleton and her clips; Bianca and Helena stay static.
         for node in model.find_children("*","AnimationPlayer",true,false):
             var ap=node as AnimationPlayer
             if ap.has_animation("idle"):
                 anim_player=ap
                 ap.get_animation("idle").loop_mode=Animation.LOOP_LINEAR
-                ap.play("idle")
+                ap.animation_finished.connect(_on_clip_finished)
+                if showcase:
+                    ap.play(SHOWCASE[0])
+                    showcase_step=1
+                else:ap.play("idle")
                 for sk in model.find_children("*","Skeleton3D",true,false):rig_bones=maxi(rig_bones,sk.get_bone_count())
                 idle_track_count=ap.get_animation("idle").get_track_count()
                 idle_playing=true
@@ -314,8 +315,15 @@ func build_avatar():
 
 func play_action(clip: String):
     if anim_player==null or not anim_player.has_animation(clip):return
-    anim_player.play(clip,0.2)
-    anim_player.queue("idle")
+    anim_player.play(clip,0.3)
+
+func _on_clip_finished(_clip):
+    if anim_player==null:return
+    if showcase:
+        # Home screen: Lia never stands still, she moves from one gesture to the next.
+        anim_player.play(SHOWCASE[showcase_step%SHOWCASE.size()],0.35)
+        showcase_step+=1
+    else:anim_player.play("idle",0.35)
 
 func find_meshes(n: Node):
     if n is MeshInstance3D:

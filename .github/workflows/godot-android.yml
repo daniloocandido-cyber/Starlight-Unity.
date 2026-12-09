@@ -1,7 +1,7 @@
-name: Starlight Studio 3.17 - Rigged and animated cast
+name: Starlight Studio 3.18 - Lia rigged by Miora
 on:
   push:
-    branches: [claude/starlight-3.10, claude/starlight-3.11, claude/starlight-3.12, claude/starlight-3.13, claude/starlight-3.14, claude/starlight-3.15, claude/starlight-3.16, claude/starlight-3.17]
+    branches: [claude/starlight-3.10, claude/starlight-3.11, claude/starlight-3.12, claude/starlight-3.13, claude/starlight-3.14, claude/starlight-3.15, claude/starlight-3.16, claude/starlight-3.17, claude/starlight-3.18]
     paths: ['game/**', 'tools/**', '.github/workflows/godot-android.yml']
   workflow_dispatch:
 permissions:
@@ -91,9 +91,10 @@ jobs:
           for who in bianca helena; do
             blender -b --python-exit-code 1 --python tools/optimize_cast.py -- tools/cast/hunyuan/$who.glb game/art/characters/${who}3d.glb 180000 2>&1 | tee out/optimize-$who.log
             grep -q STARLIGHT_CAST_OPTIMIZED out/optimize-$who.log
-            blender -b --python-exit-code 1 --python tools/rig_cast.py -- game/art/characters/${who}3d.glb game/art/characters/${who}3d.glb ${who}3d 2>&1 | tee out/rig-$who.log
-            grep -q STARLIGHT_RIG_PASS out/rig-$who.log
           done
+          # Lia: Hunyuan3D model, optimized here and skinned with the Miora skeleton in the next step
+          blender -b --python-exit-code 1 --python tools/optimize_cast.py -- tools/cast/hunyuan/lia.glb /tmp/lia_opt.glb 180000 2>&1 | tee out/optimize-lia.log
+          grep -q STARLIGHT_CAST_OPTIMIZED out/optimize-lia.log
           ls -la game/art/characters
           python tools/finish_icons.py 2>&1 | tee out/icons.log
           grep -q STARLIGHT_ICON_PASS out/icons.log
@@ -109,16 +110,15 @@ jobs:
             /tmp/starlight-renders/*.png
           if-no-files-found: error
           retention-days: 14
-      - name: Build painted cast (Lia sculpt by Meshy AI, Bianca and Helena derived)
+      - name: Rig Lia with the Miora skeleton and her animation clips
         shell: bash
         run: |
           set -euo pipefail
           pip install --quiet scipy==1.15.3
           mkdir -p game/art/characters
-          python tools/make_cast.py /tmp/painted | tee out/cast.log
-          grep -q STARLIGHT_MESHY_CAST_PASS out/cast.log
-          cp /tmp/painted/lia3d.glb game/art/characters/lia3d.glb
-          printf '%s\n' 'Lia sculpt: generated with Meshy AI (free plan), painted from its concept image by tools/make_cast.py.' 'Bianca and Helena: colour and accessory variants of the same sculpt.' > game/art/characters/cast_LICENSE.txt
+          python tools/lia_rig_apply.py /tmp/lia_opt.glb tools/cast/lia_rig.npz game/art/characters/lia3d.glb | tee out/lia-rig.log
+          grep -q STARLIGHT_LIA_RIG_PASS out/lia-rig.log
+          printf '%s\n' 'Lia, Bianca and Helena: generated with Tencent Hunyuan3D.' 'Lia skeleton, Clap and Cheer clips: Tencent Miora auto-rigging; idle retargeted from Miora; wave and twirl authored in tools.' > game/art/characters/cast_LICENSE.txt
           python - <<'PY'
           from PIL import Image, ImageDraw
           for name,c in (('cartoon_head',(240,170,140)),('cartoon_bianca_head',(250,200,170)),('cartoon_helena_head',(150,100,80))):
@@ -222,8 +222,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.17.apk" 2>&1 | tee out/export.log
-          APK=out/Starlight-Studio-v3.17.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.18.apk" 2>&1 | tee out/export.log
+          APK=out/Starlight-Studio-v3.18.apk
           {
             set -x
             test -s "$APK"
@@ -239,14 +239,14 @@ jobs:
           cat out/export-checks.log
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.17-APK
-          path: out/Starlight-Studio-v3.17.apk
+          name: Starlight-Studio-3.18-APK
+          path: out/Starlight-Studio-v3.18.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.17-QA
+          name: Starlight-Studio-3.18-QA
           path: |
             out/*.log
             out/cartoon-cast-report.json
@@ -259,11 +259,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.17-build-${{ github.run_number }}"
+          TAG="v3.18-build-${{ github.run_number }}"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Starlight Studio 3.17 (build ${{ github.run_number }})" \
-            --notes "Bianca e Helena com esqueleto e animações: postura natural, respiração, aceno e comemoração. Instale por cima da versão anterior." \
-            out/Starlight-Studio-v3.17.apk
+            --title "Starlight Studio 3.18 (build ${{ github.run_number }})" \
+            --notes "Lia nova (Hunyuan3D) com esqueleto do Miora: parada, aceno, giro, palmas e comemoração. Bianca e Helena voltam a ficar paradas, sem os bugs da 3.17. Instale por cima da versão anterior." \
+            out/Starlight-Studio-v3.18.apk
       - name: Push QA screenshots and logs to the qa-captures branch
         if: always()
         shell: bash

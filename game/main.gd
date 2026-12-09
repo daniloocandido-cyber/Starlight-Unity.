@@ -349,6 +349,7 @@ func background(hero=false):
         var vp=view3d(scene,Rect2(0,150,720,maxf(400,h-260)))
         var model_view=Wardrobe.new()
         model_view.actor=actor+"3d"
+        model_view.showcase=(page=="home")
         active_hero_view=model_view
         model_view.index=core.outfit()
         model_view.room_level=core.room_level()
@@ -772,7 +773,7 @@ func choose_outfit(i: int):
         persist()
         sound("reward")
         draw_page(false)
-        if is_instance_valid(showroom) and showroom.has_method("play_action"):showroom.play_action("cheer")
+        if is_instance_valid(showroom) and showroom.has_method("play_action"):showroom.play_action("twirl")
         toast("Novo visual selecionado!")
     else:toast("Moedas insuficientes. Entregue pedidos.")
 
