@@ -1,0 +1,70 @@
+name: Cartoon character - Rain 3D technical preview
+on:
+  push:
+    branches: [cartoon-model-scout]
+    paths: ['.github/workflows/cartoon-rig-preview.yml', 'tools/cartoon_rig_preview.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Cartoon-character-candidates
+          run-id: 48201266577
+          github-token: ${{ github.token }}
+          path: /tmp/cartoon-source
+      - name: Verify original source and unpack Rain
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '80217f163f6392dc829233d63c2cfb5e1376775bc34101ad14f39631fea70d24  /tmp/cartoon-source/Rain.zip' | sha256sum -c -
+          mkdir -p /tmp/cartoon-rain out/cartoon
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+          root=Path('/tmp/cartoon-rain').resolve()
+          with zipfile.ZipFile('/tmp/cartoon-source/Rain.zip') as z:
+              assert sum(i.file_size for i in z.infolist())<500*1024*1024
+              for i in z.infolist():
+                  p=(root/i.filename).resolve()
+                  assert p.is_relative_to(root)
+              z.extractall(root)
+          PY
+          cp /tmp/cartoon-source/source-report.json out/cartoon/
+          printf '%s\n' 'Rain Rig (CC) Blender Foundation | studio.blender.org' 'CC-BY-4.0 https://creativecommons.org/licenses/by/4.0/' 'Source: https://studio.blender.org/characters/rain/v3/' 'Experimental conversion, lighting and camera changes; no production integration.' > out/cartoon/LICENSE.txt
+      - name: Install official Blender 4.5.3
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd /tmp
+          base=https://download.blender.org/release/Blender4.5
+          curl --fail --location --retry 3 "$base/blender-4.5.3-linux-x64.tar.xz" -o blender-4.5.3-linux-x64.tar.xz
+          curl --fail --location --retry 3 "$base/blender-4.5.3.sha256" -o blender-4.5.3.sha256
+          grep 'blender-4.5.3-linux-x64.tar.xz$' blender-4.5.3.sha256 | sha256sum -c -
+          tar -xf blender-4.5.3-linux-x64.tar.xz
+          echo /tmp/blender-4.5.3-linux-x64 >> "$GITHUB_PATH"
+      - name: Render authentic character and evaluate glTF export
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE="$(find /tmp/cartoon-rain -name '*.blend' -type f -print -quit)"
+          test -n "$SOURCE"
+          blender --background --disable-autoexec "$SOURCE" -t 4 --python-exit-code 1 --python tools/cartoon_rig_preview.py -- "$GITHUB_WORKSPACE/out/cartoon" 2>&1 | tee out/cartoon/blender.log
+          test -s out/cartoon/inspection.json
+          test -s out/cartoon/front.png
+          test -s out/cartoon/face.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Rain-cartoon-technical-preview
+          path: out/cartoon/
+          if-no-files-found: warn
+          retention-days: 14

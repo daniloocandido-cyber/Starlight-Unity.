@@ -1,0 +1,5 @@
+# Cartoon character direction - Starlight
+The user selected the first cartoon fashion reference (Canino3D). Target: expressive adult stylized face, sculpted hair, elegant fashion outfits and skeletal animation, not realistic MakeHuman and not an extracted competitor asset.
+Preferred source: https://sketchfab.com/3d-models/free-stylized-cartoon-girl-rigged-character-dcaa822909ae4e04ad7eb85bc371a8c4 (CC Attribution). Official model download needs an authenticated account; the free listing is tagged teen/school, so it is a style and rig reference, not automatically the adult Lia design.
+Technical fallback: Rain Rig (CC) Blender Foundation | studio.blender.org (CC-BY-4.0), downloaded and verified in run 48201266577. Snow and static CC0 samples are not selected for production.
+This branch evaluates real source renders and a weighted GLB conversion, with no APK change. Review actual visuals, mobile geometry, textures, rig and animation compatibility before replacing any character. Keep existing 3.2 preview intact.
