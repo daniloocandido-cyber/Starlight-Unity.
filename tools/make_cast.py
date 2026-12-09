@@ -15,7 +15,9 @@ P, N, I, g, acc = load(SRC + '/lia_meshy.glb')
 I = I.astype(np.uint32)
 img = np.asarray(Image.open(SRC + '/concept.png')).astype(float)
 mask = np.load(SRC + '/mask.npy')
-_, (iy, ix) = ndimage.distance_transform_edt(~mask, return_indices=True)
+# Erode the silhouette so side surfaces never sample the light anti-aliased edge.
+core_mask = ndimage.binary_erosion(mask, iterations=4)
+_, (iy, ix) = ndimage.distance_transform_edt(~core_mask, return_indices=True)
 x0, x1, y0, y1 = 136, 553, 18, 678
 lo = P.min(0); hi = P.max(0)
 px = x0 + (P[:, 0] - lo[0]) / (hi[0] - lo[0]) * (x1 - x0)
@@ -31,6 +33,8 @@ hairpix = mask & (lum_img < 75)
 # never borrow eye, brow or lip pixels: exclude the face box of the concept image
 hairpix[50:160, 292:394] = False
 back_head = (y > 0.40) & (z < -0.02) & (np.abs(x) < 0.30)
+# hair tips that hang behind the shoulders
+back_head |= (z < -0.17) & (y > 0.25) & (np.abs(x) < 0.32)
 # also hair at the very top and sides of the head behind the face plane
 for k in np.nonzero(back_head)[0]:
     row = pyi[k]
@@ -57,7 +61,9 @@ jeans = ((h > 190) & (h < 250) & (s > 0.18) & (y < 0.25)) | ((y < 0.12) & (y > -
 shoes = (y < -0.80) & ~jeans
 torso = (y > 0.10) & (y < 0.56) & (np.abs(x) < 0.20)
 top = torso & (((h > 330) | (h < 12)) & (s > 0.25)) & ~face
-hair = (lum < 0.34) & (y > 0.38) & ~face_core & ~top & ~((np.abs(x) < 0.07) & (y < 0.66) & (z > 0.05))
+skinlike = (h > 4) & (h < 42) & (s > 0.18) & (s < 0.72) & (v > 0.55)
+neck = (np.abs(x) < 0.07) & (y < 0.66) & (z > 0.05)
+hair = (y > 0.38) & ~face_core & ~top & ~neck & ((lum < 0.34) | ~skinlike) & ~((y < 0.56) & skinlike)
 hair |= back_head
 skin = ~(jeans | shoes | top | hair)
 print({n: int(m.sum()) for n, m in dict(jeans=jeans, shoes=shoes, top=top, hair=hair, skin=skin, face=face).items()})
