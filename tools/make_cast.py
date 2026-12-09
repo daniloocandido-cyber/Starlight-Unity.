@@ -16,13 +16,13 @@ I = I.astype(np.uint32)
 from PIL import ImageFilter
 _src = Image.open(SRC + '/concept.png').convert('RGB')
 # Mild sharpening keeps eyes, brows and lips crisp after projection.
-img = np.asarray(_src.filter(ImageFilter.UnsharpMask(radius=1.4, percent=70, threshold=2))).astype(float)
+img = np.asarray(_src.filter(ImageFilter.UnsharpMask(radius=1.0, percent=45, threshold=2))).astype(float)
 mask = np.load(SRC + '/mask.npy')
 # Erode the silhouette so side surfaces never sample the light anti-aliased edge.
 mask = ndimage.binary_fill_holes(mask)  # eye whites are close to the backdrop grey
-core_mask = ndimage.binary_erosion(mask, iterations=4)
+core_mask = ndimage.binary_erosion(mask, iterations=6)
 _, (iy, ix) = ndimage.distance_transform_edt(~core_mask, return_indices=True)
-x0, x1, y0, y1 = 136, 553, 18, 678
+x0, x1, y0, y1 = 206, 818, 34, 1002  # silhouette bbox in the 1024 px Meshy concept
 lo = P.min(0); hi = P.max(0)
 px = x0 + (P[:, 0] - lo[0]) / (hi[0] - lo[0]) * (x1 - x0)
 py = y0 + (hi[1] - P[:, 1]) / (hi[1] - lo[1]) * (y1 - y0)
@@ -35,7 +35,7 @@ x, y, z = P[:, 0], P[:, 1], P[:, 2]
 lum_img = img @ np.array([.299, .587, .114])
 hairpix = mask & (lum_img < 75)
 # never borrow eye, brow or lip pixels: exclude the face box of the concept image
-hairpix[50:160, 292:394] = False
+hairpix[81:242, 435:585] = False
 back_head = (y > 0.40) & (z < -0.02) & (np.abs(x) < 0.30)
 # hair tips that hang behind the shoulders
 back_head |= (z < -0.17) & (y > 0.25) & (np.abs(x) < 0.32)
@@ -225,9 +225,9 @@ bianca = build('bianca3d', [(hair, (226, 156, 84), 0.0), (skin & ~face, (238, 19
                             (top, (255, 122, 92), 0.0), (jeans, (150, 182, 228), 0.0), (shoes, (232, 205, 190), 0.0)])
 
 # Helena: plum-black hair, deep brown skin, wine top, charcoal trousers, black shoes, gold glasses
-eye_y = hi[1] - (101 - y0) / (y1 - y0) * (hi[1] - lo[1])
-exl = lo[0] + (322 - x0) / (x1 - x0) * (hi[0] - lo[0])
-exr = lo[0] + (365 - x0) / (x1 - x0) * (hi[0] - lo[0])
+eye_y = hi[1] - (156 - y0) / (y1 - y0) * (hi[1] - lo[1])
+exl = lo[0] + (480 - x0) / (x1 - x0) * (hi[0] - lo[0])
+exr = lo[0] + (542 - x0) / (x1 - x0) * (hi[0] - lo[0])
 zf = max(surface_z(exl, eye_y), surface_z(exr, eye_y)) + 0.012
 R = abs(exr - exl) * 0.31
 parts = []
