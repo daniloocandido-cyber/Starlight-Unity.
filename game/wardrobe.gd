@@ -106,9 +106,9 @@ func _ready():
     camera.current=true
     # Warm key and cool fill define the face and clothing; rim separates hair.
     # Only the key casts shadows to constrain the Android rendering cost.
-    light(Vector3(-3,5,4),"#fff0db",0.72,true)
+    light(Vector3(-3,5,4),"#fff0db",0.60,true)
     light(Vector3(4,4,-3),"#ffd2ac",0.48,false)
-    light(Vector3(2,2,4),"#dfe7ff",0.34,false)
+    light(Vector3(2,2,4),"#dfe7ff",0.40,false)
     if actor=="rain_trial" or actor.begins_with("cartoon_"):
         light(Vector3(-2,2,3),"#fff5f0",0.12,false)
     build_room()

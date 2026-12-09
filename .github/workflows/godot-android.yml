@@ -1,8 +1,8 @@
-name: Starlight Studio 3.6 - Cartoon Android Test
+name: Starlight Studio 3.7 - Cartoon Android Test
 on:
   push:
     branches: [cartoon-model-scout]
-    paths: ['game/**', 'tools/cartoon_cast.py', '.github/workflows/godot-android.yml']
+    paths: ['game/**', 'tools/cartoon_cast.py', 'tools/cartoon_identity.py', '.github/workflows/godot-android.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -100,6 +100,9 @@ jobs:
           set -euo pipefail
           python tools/cartoon_cast.py /tmp/starlight-cartoon-portrait/Rain-evaluation.glb game/art/characters | tee out/cartoon-cast.log
           grep -q STARLIGHT_CARTOON_CAST_ASSETS_PASS out/cartoon-cast.log
+          python tools/cartoon_identity.py game/art/characters | tee out/cartoon-identity.log
+          grep -q STARLIGHT_CARTOON_IDENTITY_PASS out/cartoon-identity.log
+          cp game/art/characters/cartoon-identity-report.json out/cartoon-identity-report.json
           cp game/art/characters/cartoon-cast-report.json out/cartoon-cast-report.json
           python - <<'PY'
           from PIL import Image, ImageOps, ImageDraw
@@ -114,13 +117,14 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-3.6-Cartoon-Cast-GLBs
+          name: Starlight-3.7-Cartoon-Cast-GLBs
           path: |
             game/art/characters/rain_trial.glb
             game/art/characters/cartoon_bianca.glb
             game/art/characters/cartoon_helena.glb
             game/art/characters/cartoon-cast_LICENSE.txt
             out/cartoon-cast-report.json
+            out/cartoon-identity-report.json
           if-no-files-found: error
           retention-days: 14
       - uses: actions/cache@v4
@@ -218,27 +222,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.6-cartoon-test.apk" 2>&1 | tee out/export.log
-          test -s out/Starlight-Studio-v3.6-cartoon-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v3.6-cartoon-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v3.6-cartoon-test.apk
-          unzip -l out/Starlight-Studio-v3.6-cartoon-test.apk | grep 'lib/arm64-v8a/libstudio'
-          unzip -tq out/Starlight-Studio-v3.6-cartoon-test.apk
-          sha256sum out/Starlight-Studio-v3.6-cartoon-test.apk
-          ls -lh out/Starlight-Studio-v3.6-cartoon-test.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.7-cartoon-test.apk" 2>&1 | tee out/export.log
+          test -s out/Starlight-Studio-v3.7-cartoon-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v3.7-cartoon-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v3.7-cartoon-test.apk
+          unzip -l out/Starlight-Studio-v3.7-cartoon-test.apk | grep 'lib/arm64-v8a/libstudio'
+          unzip -tq out/Starlight-Studio-v3.7-cartoon-test.apk
+          sha256sum out/Starlight-Studio-v3.7-cartoon-test.apk
+          ls -lh out/Starlight-Studio-v3.7-cartoon-test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.6-Cartoon-Test-APK
-          path: out/Starlight-Studio-v3.6-cartoon-test.apk
+          name: Starlight-Studio-3.7-Cartoon-Test-APK
+          path: out/Starlight-Studio-v3.7-cartoon-test.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.6-Cartoon-Test-QA
+          name: Starlight-Studio-3.7-Cartoon-Test-QA
           path: |
             out/*.log
             out/cartoon-cast-report.json
+            out/cartoon-identity-report.json
             out/screens/*.png
           if-no-files-found: warn
           retention-days: 14

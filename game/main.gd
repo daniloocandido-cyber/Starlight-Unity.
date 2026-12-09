@@ -720,7 +720,7 @@ func wardrobe_page():
     if cartoon_trial:
         var trial_card=panel(scene,Rect2(20,y,680,157),CREAM,Color("#cdb5dc"),17,true)
         label(trial_card,"Laboratório cartoon 3D",Rect2(16,9,648,34),24,WINE,HORIZONTAL_ALIGNMENT_LEFT,true)
-        label(trial_card,"Prévia • expressões, braços, pulsos e dedos",Rect2(16,48,648,30),17,INK)
+        label(trial_card,"Elenco com figurinos e estilos individuais",Rect2(16,48,648,30),17,INK)
         label(trial_card,"Rain Rig (CC) Blender Foundation | studio.blender.org",Rect2(16,83,648,26),15,INK)
         label(trial_card,"CC BY 4.0 • texturas 2K selecionadas e animação adaptada",Rect2(16,113,648,26),15,INK)
         button(scene,Rect2(20,y+168,334,54),"Comparar original","",toggle_cartoon_trial,false)
