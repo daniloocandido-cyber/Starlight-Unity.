@@ -1,6 +1,8 @@
 extends Control
 const Showroom=preload("res://showroom.gd")
 const Wardrobe=preload("res://wardrobe.gd")
+# Session-only technical preview, never replaces the saved heroine or outfits.
+var cartoon_trial=false
 const INK=Color("#37283d")
 const WINE=Color("#77486b")
 const CREAM=Color("#fff9f4")
@@ -675,10 +677,22 @@ func wardrobe_page():
     showroom=Wardrobe.new()
     showroom.index=core.outfit()
     showroom.room_level=core.room_level()
+    if cartoon_trial:
+        showroom.actor="rain_trial"
     vp.add_child(showroom)
     var tag=panel(scene,Rect2(34,232,190,38),Color("#fff8f1"),Color("#ead4b7"),12,true)
-    label(tag,"PROVADOR 3D",Rect2(0,0,190,38),17,WINE,HORIZONTAL_ALIGNMENT_CENTER,true)
+    label(tag,"TESTE CARTOON" if cartoon_trial else "PROVADOR 3D",Rect2(0,0,190,38),17,WINE,HORIZONTAL_ALIGNMENT_CENTER,true)
+    button(scene,Rect2(422,232,258,44),"Voltar para Lia" if cartoon_trial else "Testar cartoon","",toggle_cartoon_trial,cartoon_trial)
     var y=showroom_rect.end.y+15
+    if cartoon_trial:
+        var trial_card=panel(scene,Rect2(20,y,680,157),CREAM,Color("#cdb5dc"),17,true)
+        label(trial_card,"Laboratório cartoon 3D",Rect2(16,9,648,34),24,WINE,HORIZONTAL_ALIGNMENT_LEFT,true)
+        label(trial_card,"Modelo experimental • piscar, sorrir e mover a cabeça",Rect2(16,48,648,30),17,INK)
+        label(trial_card,"Rain Rig (CC) Blender Foundation | studio.blender.org",Rect2(16,83,648,26),15,INK)
+        label(trial_card,"CC BY 4.0 • texturas reduzidas e animação adaptada",Rect2(16,113,648,26),15,INK)
+        button(scene,Rect2(20,y+168,334,54),"Voltar à Lia","",toggle_cartoon_trial,false)
+        button(scene,Rect2(366,y+168,334,54),"Acessórios","",func():navigate("looks"),false)
+        return
     label(scene,"Escolha o vestido",Rect2(22,y,676,34),22,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
     for i in range(3):
         var idx=i
@@ -691,6 +705,10 @@ func wardrobe_page():
     button(scene,Rect2(20,y+168,334,54),"Acessórios","",func():navigate("looks"),false)
     var room_text="Renovar • "+str(5 if core.room_level()==0 else 10)+" estrelas" if core.room_level()<2 else "Camarim completo"
     button(scene,Rect2(366,y+168,334,54),room_text,"",upgrade_room,core.room_level()<2)
+
+func toggle_cartoon_trial():
+    cartoon_trial=not cartoon_trial
+    draw_page(false)
 
 func choose_outfit(i: int):
     if core.choose_outfit(i):
@@ -858,7 +876,7 @@ func run_qa():
     var copy=StudioCore.new()
     assert(copy.restore(test.snapshot(),1000))
     assert(copy.coins()==test.coins())
-    for name in ["lia_0","lia_1","lia_2","bianca","helena"]:
+    for name in ["lia_0","lia_1","lia_2","bianca","helena","rain_trial"]:
         assert(ResourceLoader.exists("res://art/characters/"+name+".glb"))
         var model=load("res://art/characters/"+name+".glb") as PackedScene
         assert(model!=null)
@@ -897,6 +915,28 @@ func run_qa():
         await get_tree().create_timer(.55).timeout
         await RenderingServer.frame_post_draw
         assert(get_viewport().get_texture().get_image().save_png("user://wardrobe_ruby.png")==OK)
+    # Test the real in-game switch without changing the selected outfit or save.
+    page="wardrobe"
+    draw_page(false)
+    var old_outfit=core.outfit()
+    toggle_cartoon_trial()
+    await get_tree().process_frame
+    await get_tree().process_frame
+    assert(cartoon_trial)
+    assert(is_instance_valid(showroom))
+    assert(showroom.actor=="rain_trial")
+    assert(showroom.rig_bones>=392)
+    assert(showroom.idle_playing)
+    assert(not showroom.imported_meshes.is_empty())
+    if capture:
+        await get_tree().create_timer(1.45).timeout
+        await RenderingServer.frame_post_draw
+        assert(get_viewport().get_texture().get_image().save_png("user://wardrobe_cartoon.png")==OK)
+    toggle_cartoon_trial()
+    await get_tree().process_frame
+    assert(not cartoon_trial)
+    assert(showroom.actor=="lia" and core.outfit()==old_outfit)
+    print("STARLIGHT_CARTOON_IN_GAME_PASS")
     # Exercise real UI effects, not just the native data model.
     core.reset(now())
     page="merge"

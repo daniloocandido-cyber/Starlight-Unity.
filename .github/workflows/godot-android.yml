@@ -1,10 +1,12 @@
-name: Starlight Studio 3.2 - Rigged Character Preview
+name: Starlight Studio 3.3 - Cartoon Android Test
 on:
   push:
-    branches: [character-base-v32]
+    branches: [cartoon-model-scout]
+    paths: ['game/**', '.github/workflows/godot-android.yml']
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   studio:
     runs-on: ubuntu-24.04
@@ -86,6 +88,28 @@ jobs:
             /tmp/starlight-renders/*.png
           if-no-files-found: error
           retention-days: 14
+      - uses: actions/download-artifact@v4
+        with:
+          name: Starlight-cartoon-mobile-face-test
+          run-id: 48208238956
+          github-token: ${{ github.token }}
+          path: /tmp/starlight-cartoon
+      - name: Install validated cartoon test character
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('/tmp/starlight-cartoon')
+          r=json.loads((p/'animation-inspection.json').read_text())
+          assert r['passes_animation'] and r['bones']==392
+          m=json.loads((p/'mobile-preparation.json').read_text())
+          assert m['mobile_probe_bytes']<20_000_000
+          assert (p/'Rain-mobile-face-test.glb').stat().st_size==m['mobile_probe_bytes']
+          PY
+          cp /tmp/starlight-cartoon/Rain-mobile-face-test.glb game/art/characters/rain_trial.glb
+          printf '%s\n' 'Rain Rig (CC) Blender Foundation | studio.blender.org' 'Source: https://studio.blender.org/characters/rain/v3/' 'CC BY 4.0 https://creativecommons.org/licenses/by/4.0/' 'Changes: texture reduction, GLB conversion, custom facial idle and head movement. Technical sample only, not final Lia design.' > game/art/characters/rain_trial_LICENSE.txt
       - uses: actions/cache@v4
         with:
           path: |
@@ -143,6 +167,7 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/import.log; then exit 1; fi
           timeout 75 godot --headless --path game -- --qa-smoke 2>&1 | tee out/smoke.log
           grep -q STARLIGHT_QA_PASS out/smoke.log
+          grep -q STARLIGHT_CARTOON_IN_GAME_PASS out/smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/smoke.log; then exit 1; fi
       - name: Capture real desktop renderer screenshots
         shell: bash
@@ -153,8 +178,9 @@ jobs:
           mkdir -p out/screens
           LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s '-screen 0 900x1600x24' godot --path game --rendering-method gl_compatibility --resolution 720x1280 -- --qa-capture 2>&1 | tee out/render.log
           grep -q STARLIGHT_QA_PASS out/render.log
+          grep -q STARLIGHT_CARTOON_IN_GAME_PASS out/render.log
           cp "$HOME/.local/share/godot/app_userdata/Starlight Studio/"*.png out/screens/
-          for n in home merge wardrobe looks missions story merge_effect wardrobe_emerald wardrobe_ruby; do
+          for n in home merge wardrobe looks missions story merge_effect wardrobe_emerald wardrobe_ruby wardrobe_cartoon; do
             test -s "out/screens/$n.png"
           done
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/render.log; then exit 1; fi
@@ -162,24 +188,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.2-preview.apk" 2>&1 | tee out/export.log
-          test -s out/Starlight-Studio-v3.2-preview.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v3.2-preview.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v3.2-preview.apk
-          unzip -l out/Starlight-Studio-v3.2-preview.apk | grep 'lib/arm64-v8a/libstudio'
-          unzip -tq out/Starlight-Studio-v3.2-preview.apk
-          sha256sum out/Starlight-Studio-v3.2-preview.apk
-          ls -lh out/Starlight-Studio-v3.2-preview.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.3-cartoon-test.apk" 2>&1 | tee out/export.log
+          test -s out/Starlight-Studio-v3.3-cartoon-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v3.3-cartoon-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v3.3-cartoon-test.apk
+          unzip -l out/Starlight-Studio-v3.3-cartoon-test.apk | grep 'lib/arm64-v8a/libstudio'
+          unzip -tq out/Starlight-Studio-v3.3-cartoon-test.apk
+          sha256sum out/Starlight-Studio-v3.3-cartoon-test.apk
+          ls -lh out/Starlight-Studio-v3.3-cartoon-test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-APK
-          path: out/Starlight-Studio-v3.2-preview.apk
+          name: Starlight-Studio-3.3-Cartoon-Test-APK
+          path: out/Starlight-Studio-v3.3-cartoon-test.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-QA
+          name: Starlight-Studio-3.3-Cartoon-Test-QA
           path: |
             out/*.log
             out/screens/*.png
