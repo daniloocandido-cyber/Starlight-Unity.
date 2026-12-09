@@ -18,14 +18,14 @@ for i,v in enumerate(base['bufferViews']):
     o=v.get('byteOffset',0); blob=old[o:o+v['byteLength']]
     if i in images:
         im=images[i]; label=im.get('name','')
-        limit=2048 if any(x in label for x in ('body_diffuse.1003','body_roughness.1003','hair_diffuse','TEX-rain_eyes','jeans_normal')) else 1024
+        limit=4096 if 'body_diffuse.1003' in label else (2048 if any(x in label for x in ('body_diffuse','body_roughness','hair_diffuse','hair_normal','TEX-rain_eyes','jeans_normal','jeans_diffuse','top_diffuse','top_normal')) else 1024)
         with Image.open(io.BytesIO(blob)) as p:
             before=p.size; p=p.convert('RGBA' if 'A' in p.getbands() else 'RGB'); p.thumbnail((limit,limit),Image.Resampling.LANCZOS)
             stream=io.BytesIO(); p.save(stream,format='PNG'); blob=stream.getvalue()
             report.append([label,list(before),list(p.size)])
         im['mimeType']='image/png'
     v['byteOffset'],v['byteLength']=add(data,blob)
-assert any(x[0]=='TEX-rain_body_diffuse.1003' and x[2]==[2048,2048] for x in report)
+assert any(x[0]=='TEX-rain_body_diffuse.1003' and min(x[2])>=2048 for x in report)
 
 def qm(a,b):
     a,b=np.asarray(a),np.asarray(b); q=np.r_[a[3]*b[:3]+b[3]*a[:3]+np.cross(a[:3],b[:3]),a[3]*b[3]-np.dot(a[:3],b[:3])]; return q/np.linalg.norm(q)

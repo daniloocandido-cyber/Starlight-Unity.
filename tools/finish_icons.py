@@ -25,11 +25,4 @@ for name in names:
     canvas.alpha_composite(sh)
     canvas.alpha_composite(rgb,(x,y))
     canvas.save(art/(name+".png"),optimize=True)
-for i in range(3):
-    p=raw/("lia_"+str(i)+"_outfit.png")
-    im=Image.open(p).convert("RGBA");im.thumbnail((256,256),Image.Resampling.LANCZOS);im.save(art/("outfit_"+str(i)+".png"),optimize=True)
-for source,target in (("lia_0","hero"),("bianca","client"),("helena","helena")):
-    p=raw/(source+"_head.png")
-    im=Image.open(p).convert("RGBA").resize((256,256),Image.Resampling.LANCZOS)
-    im.save(art/(target+"_head.png"),optimize=True)
 print("STARLIGHT_ICON_PASS: 17 assets normalized; eight imported props")

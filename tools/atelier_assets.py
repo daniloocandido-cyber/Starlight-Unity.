@@ -205,8 +205,6 @@ def preview_rigged(name):
     if name in ("lia_0","bianca","helena"):render_image(name+"_head",objects,size*scale,headshot=True)
     print("RIGGED_PREVIEW",name,flush=True)
 
-for name in ("lia_0","lia_1","lia_2","bianca","helena"):
-    preview_rigged(name)
 for name in ("perfume","bag","bow","dress","heels","necklace","crown","generator"):
     objects,size=load_model(name)
     if name=="bag":recolor(objects,(.30,.055,.11),"black")

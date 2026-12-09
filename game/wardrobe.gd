@@ -1,7 +1,7 @@
 extends Node3D
-# MakeHuman-based, skinned human characters with imported skeletal clips.
+# Official stylized cartoon cast, skinned and animated.
 var index=0
-var actor="lia"
+var actor="rain_trial"
 var imported_meshes=[]
 var idle_playing=false
 var idle_track_count=0
@@ -79,6 +79,10 @@ func light(p: Vector3,c: String,energy: float,shadows: bool):
     n.light_color=Color(c)
     n.light_energy=energy
     n.shadow_enabled=shadows
+    if shadows:
+        n.directional_shadow_max_distance=9.0
+        n.shadow_bias=0.045
+        n.shadow_normal_bias=0.6
     add_child(n)
     n.position=p
     n.look_at(Vector3(0,1.2,0))
@@ -89,7 +93,7 @@ func _ready():
     env.background_color=Color("#423047")
     env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
     env.ambient_light_color=Color("#fff3ec")
-    env.ambient_light_energy=0.56
+    env.ambient_light_energy=0.67
     var sky=Sky.new()
     var pano=PanoramaSkyMaterial.new()
     pano.panorama=load("res://art/studio_env.jpg")
@@ -106,9 +110,9 @@ func _ready():
     camera.current=true
     # Warm key and cool fill define the face and clothing; rim separates hair.
     # Only the key casts shadows to constrain the Android rendering cost.
-    light(Vector3(-3,5,4),"#fff0db",0.60,true)
+    light(Vector3(-3,5,4),"#fff0db",0.54,true)
     light(Vector3(4,4,-3),"#ffd2ac",0.48,false)
-    light(Vector3(2,2,4),"#dfe7ff",0.40,false)
+    light(Vector3(2,2,4),"#e8eeff",0.46,false)
     if actor=="rain_trial" or actor.begins_with("cartoon_"):
         light(Vector3(-2,2,3),"#fff5f0",0.12,false)
     build_room()
@@ -206,7 +210,8 @@ func build_room():
 func build_avatar():
     avatar=Node3D.new()
     add_child(avatar)
-    var model_name="lia_"+str(index) if actor=="lia" else actor
+    var model_name=actor
+    assert(model_name in ["rain_trial","cartoon_bianca","cartoon_helena"])
     var asset=load("res://art/characters/"+model_name+".glb") as PackedScene
     assert(asset!=null,"Imported fashion character missing: "+model_name)
     if asset==null:return
@@ -219,6 +224,22 @@ func build_avatar():
             var part=String(mi.name).to_lower()
             if part.contains("eye_cornea") or part.contains("eye_dots"):
                 mi.visible=false
+    # Outfit palette is local to this instance; preserve shared texture maps and rig.
+    if actor=="rain_trial":
+        for mi in imported_meshes:
+            for surface in range(mi.mesh.get_surface_count()):
+                var original=mi.mesh.surface_get_material(surface)
+                if original is StandardMaterial3D:
+                    var key=String(original.resource_name).to_lower()
+                    if key.contains("rain.top") or String(mi.name).to_lower().contains("rain-top"):
+                        var chosen=original.duplicate() as StandardMaterial3D
+                        chosen.albedo_color=[Color("#dd789b"),Color("#389982"),Color("#b3466c")][clampi(index,0,2)]
+                        chosen.roughness=0.82
+                        mi.set_surface_override_material(surface,chosen)
+                    elif key.contains("rain.scarf") or String(mi.name).to_lower().contains("rain-scarf"):
+                        var chosen=original.duplicate() as StandardMaterial3D
+                        chosen.albedo_color=[Color("#ead4ac"),Color("#d9ceac"),Color("#e6b7cb")][clampi(index,0,2)]
+                        mi.set_surface_override_material(surface,chosen)
     assert(not imported_meshes.is_empty(),"Imported model has no mesh")
     # Fit the imported human to the existing room without modifying its skeleton.
     var bounds=AABB()

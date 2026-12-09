@@ -1,8 +1,8 @@
-name: Starlight Studio 3.7 - Cartoon Android Test
+name: Starlight Studio 3.8 - Cartoon Android Test
 on:
   push:
     branches: [cartoon-model-scout]
-    paths: ['game/**', 'tools/cartoon_cast.py', 'tools/cartoon_identity.py', '.github/workflows/godot-android.yml']
+    paths: ['game/**', 'tools/**', '.github/workflows/godot-android.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,22 +40,6 @@ jobs:
           set -euo pipefail
           python tools/fetch_assets.py 2>&1 | tee out/assets.log
           test "$(find /tmp/starlight-source -maxdepth 1 -name '*.glb' | wc -l)" -eq 8
-      - name: Build and validate MakeHuman rigged characters
-        timeout-minutes: 20
-        shell: bash
-        run: |
-          set -euo pipefail
-          python tools/build_humans.py 2>&1 | tee out/characters.log
-          grep -q STARLIGHT_RIGGED_HUMANS_PASS out/characters.log
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Starlight-Rigged-Character-GLBs
-          path: |
-            game/art/characters/*.glb
-            out/characters.log
-            out/character-licenses/
-          if-no-files-found: error
-          retention-days: 14
       - name: Install compatible Blender
         timeout-minutes: 30
         shell: bash
@@ -66,7 +50,7 @@ jobs:
             sudo apt-get install -y -qq --no-install-recommends blender
           fi
           blender --version | tee out/blender-version.log
-      - name: Adapt characters and render assets with CPU Cycles
+      - name: Render inventory assets with CPU Cycles
         timeout-minutes: 25
         shell: bash
         run: |
@@ -75,7 +59,6 @@ jobs:
           grep -q STARLIGHT_EXTERNAL_ART_PASS out/blender.log
           python tools/finish_icons.py 2>&1 | tee out/icons.log
           grep -q STARLIGHT_ICON_PASS out/icons.log
-          for n in lia_0 lia_1 lia_2 bianca helena; do test -s "game/art/characters/$n.glb"; done
           for n in perfume bag bow dress heels necklace crown generator; do test -s "game/art/$n.png"; done
       - uses: actions/upload-artifact@v4
         with:
@@ -104,6 +87,8 @@ jobs:
           grep -q STARLIGHT_CARTOON_IDENTITY_PASS out/cartoon-identity.log
           cp game/art/characters/cartoon-identity-report.json out/cartoon-identity-report.json
           cp game/art/characters/cartoon-cast-report.json out/cartoon-cast-report.json
+          rm -f game/art/characters/lia_*.glb game/art/characters/bianca.glb game/art/characters/helena.glb
+          test "$(find game/art/characters -maxdepth 1 -name '*.glb' | wc -l)" -eq 3
           python - <<'PY'
           from PIL import Image, ImageOps, ImageDraw
           im=Image.open('/tmp/starlight-cartoon-portrait/face.png').convert('RGB')
@@ -114,10 +99,12 @@ jobs:
           head.putalpha(mask)
           for name in ('cartoon_head','cartoon_bianca_head','cartoon_helena_head'):
               head.save('game/art/'+name+'.png')
+          for i in range(3):
+              head.save('game/art/outfit_'+str(i)+'.png')
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-3.7-Cartoon-Cast-GLBs
+          name: Starlight-3.8-Cartoon-Cast-GLBs
           path: |
             game/art/characters/rain_trial.glb
             game/art/characters/cartoon_bianca.glb
@@ -125,6 +112,7 @@ jobs:
             game/art/characters/cartoon-cast_LICENSE.txt
             out/cartoon-cast-report.json
             out/cartoon-identity-report.json
+            out/quad-source/*.obj
           if-no-files-found: error
           retention-days: 14
       - uses: actions/cache@v4
@@ -205,6 +193,8 @@ jobs:
               im=ImageOps.fit(Image.open(root/("portrait_"+actor+".png")).convert("RGBA"),(256,256))
               mask=Image.new("L",(256,256));ImageDraw.Draw(mask).ellipse((1,1,254,254),fill=255)
               im.putalpha(mask);im.save("game/art/"+dest+".png")
+          for i in range(3):
+              ImageOps.fit(Image.open(root/("outfit_"+str(i)+".png")).convert("RGBA"),(256,256)).save("game/art/outfit_"+str(i)+".png")
           PY
           godot --headless --path game --editor --import 2>&1 | tee out/portrait-import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/portrait-import.log; then exit 1; fi
@@ -222,24 +212,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.7-cartoon-test.apk" 2>&1 | tee out/export.log
-          test -s out/Starlight-Studio-v3.7-cartoon-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v3.7-cartoon-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v3.7-cartoon-test.apk
-          unzip -l out/Starlight-Studio-v3.7-cartoon-test.apk | grep 'lib/arm64-v8a/libstudio'
-          unzip -tq out/Starlight-Studio-v3.7-cartoon-test.apk
-          sha256sum out/Starlight-Studio-v3.7-cartoon-test.apk
-          ls -lh out/Starlight-Studio-v3.7-cartoon-test.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.8-cartoon-test.apk" 2>&1 | tee out/export.log
+          test -s out/Starlight-Studio-v3.8-cartoon-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v3.8-cartoon-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v3.8-cartoon-test.apk
+          unzip -l out/Starlight-Studio-v3.8-cartoon-test.apk | grep 'lib/arm64-v8a/libstudio'
+          unzip -tq out/Starlight-Studio-v3.8-cartoon-test.apk
+          if unzip -Z1 out/Starlight-Studio-v3.8-cartoon-test.apk | grep -E '/(lia_[012]|bianca|helena)\.glb(\.|$)'; then echo "Legacy character in APK"; exit 1; fi
+          sha256sum out/Starlight-Studio-v3.8-cartoon-test.apk
+          ls -lh out/Starlight-Studio-v3.8-cartoon-test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.7-Cartoon-Test-APK
-          path: out/Starlight-Studio-v3.7-cartoon-test.apk
+          name: Starlight-Studio-3.8-Cartoon-Test-APK
+          path: out/Starlight-Studio-v3.8-cartoon-test.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.7-Cartoon-Test-QA
+          name: Starlight-Studio-3.8-Cartoon-Test-QA
           path: |
             out/*.log
             out/cartoon-cast-report.json
