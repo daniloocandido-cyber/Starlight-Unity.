@@ -19,6 +19,7 @@ _src = Image.open(SRC + '/concept.png').convert('RGB')
 img = np.asarray(_src.filter(ImageFilter.UnsharpMask(radius=1.4, percent=70, threshold=2))).astype(float)
 mask = np.load(SRC + '/mask.npy')
 # Erode the silhouette so side surfaces never sample the light anti-aliased edge.
+mask = ndimage.binary_fill_holes(mask)  # eye whites are close to the backdrop grey
 core_mask = ndimage.binary_erosion(mask, iterations=4)
 _, (iy, ix) = ndimage.distance_transform_edt(~core_mask, return_indices=True)
 x0, x1, y0, y1 = 136, 553, 18, 678
@@ -88,7 +89,7 @@ def tint(base, region, target, keep=0.0):
     l = base[region] @ np.array([.299, .587, .114])
     ref = np.median(l) + 1e-4
     t = np.array(target, float) / 255.0
-    new = np.clip(t[None, :] * (l / ref)[:, None], 0, 1)
+    new = np.clip(t[None, :] * np.clip(l / ref, 0.35, 1.45)[:, None], 0, 1)
     out[region] = base[region] * keep + new * (1 - keep)
     return out
 
