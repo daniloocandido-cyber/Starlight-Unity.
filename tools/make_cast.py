@@ -55,6 +55,16 @@ rgb = C / 255.0
 hsv = np.array([colorsys.rgb_to_hsv(*c) for c in rgb])
 h, s, v = hsv[:, 0] * 360, hsv[:, 1], hsv[:, 2]
 lum = rgb @ np.array([.299, .587, .114])
+# Inner leg surfaces project onto the shadowy gap between the legs: give them denim.
+legzone = (y > -0.80) & (y < 0.10) & (np.abs(x) < 0.30)
+denim = legzone & (h > 190) & (h < 250) & (s > 0.2)
+greyish = legzone & ~denim
+if denim.any():
+    med = np.median(rgb[denim], axis=0)
+    l_med = np.median(lum[denim]) + 1e-4
+    rgb[greyish] = np.clip(med[None, :] * np.clip(lum[greyish] / l_med, 0.55, 1.15)[:, None], 0, 1)
+    hsv = np.array([colorsys.rgb_to_hsv(*c) for c in rgb]); h, s, v = hsv[:, 0] * 360, hsv[:, 1], hsv[:, 2]
+    lum = rgb @ np.array([.299, .587, .114])
 face = (z > 0.10) & (np.abs(x) < 0.12) & (y > 0.60) & (y < 0.80)
 face_core = (z > 0.11) & (np.abs(x) < 0.095) & (y > 0.64) & (y < 0.82)
 jeans = ((h > 190) & (h < 250) & (s > 0.18) & (y < 0.25)) | ((y < 0.12) & (y > -0.80) & (np.abs(x) < 0.30))
