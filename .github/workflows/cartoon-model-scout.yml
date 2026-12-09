@@ -1,0 +1,93 @@
+name: Cartoon character source evaluation
+on:
+  push:
+    branches: [cartoon-model-scout]
+    paths: ['.github/workflows/cartoon-model-scout.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve licensed original assets for evaluation only
+        run: |
+          python3 - <<'PY'
+          import json, hashlib, struct, urllib.request, urllib.parse, re, zipfile, html
+          from pathlib import Path
+          from html.parser import HTMLParser
+          out=Path("cartoon-candidates");out.mkdir()
+          results=[]
+          def fetch(url,max_size):
+              req=urllib.request.Request(url,headers={"User-Agent":"StarlightStudioAssetReview/1.0"})
+              with urllib.request.urlopen(req,timeout=35) as response:
+                  data=response.read(max_size+1)
+                  if len(data)>max_size:raise ValueError("File exceeds candidate budget")
+                  return data
+          class Links(HTMLParser):
+              def __init__(self):
+                  super().__init__();self.items=[];self.active=None
+              def handle_starttag(self,tag,attrs):
+                  if tag=="a":self.active=[dict(attrs).get("href",""),""]
+              def handle_data(self,data):
+                  if self.active:self.active[1]+=data
+              def handle_endtag(self,tag):
+                  if tag=="a" and self.active:self.items.append(self.active);self.active=None
+          rain="https://studio.blender.org/characters/rain/v3/"
+          snow="https://studio.blender.org/characters/snow/v4/"
+          for name,url in [("Rain",rain),("Snow",snow)]:
+              row={"candidate":name,"source":url,"license":"CC-BY-4.0","attribution":name+" Rig (CC) Blender Foundation | studio.blender.org","use":"rigged source, not yet game-ready"}
+              try:
+                  parser=Links();parser.feed(fetch(url,3*1024*1024).decode("utf-8"))
+                  urls=[]
+                  for href,text in parser.items:
+                      if not href or not ("download" in text.lower() or href.lower().endswith((".zip",".blend"))):continue
+                      link=urllib.parse.urljoin(url,html.unescape(href))
+                      parsed=urllib.parse.urlsplit(link)
+                      if parsed.scheme=="https" and (parsed.hostname=="blender.org" or (parsed.hostname or "").endswith(".blender.org")):urls.append(link)
+                  for link in dict.fromkeys(urls):
+                      try:
+                          data=fetch(link,180*1024*1024)
+                          if data.startswith(b"PK"):
+                              file=out/(name+".zip");file.write_bytes(data)
+                              with zipfile.ZipFile(file) as z:
+                                  if not any(p.lower().endswith(".blend") for p in z.namelist()):raise ValueError("Archive missing .blend")
+                          elif data.startswith(b"BLENDER"):
+                              file=out/(name+".blend");file.write_bytes(data)
+                          else:continue
+                          row.update({"status":"downloaded","file":file.name,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()})
+                          break
+                      except Exception as e:print(name,type(e).__name__,str(e)[:200])
+                  else:row["status"]="official download unavailable"
+              except Exception as e:row.update(status="not downloaded",reason=str(e)[:250])
+              results.append(row)
+          # Small CC0 models are for visual comparison only, never substitute for an animated model.
+          models=[
+            ("Lia-style-study","cartoon-woman-character","f0638c45dff96496ecc044d8f048cd6f0a21a331bb7cfbb0fb7cdd41b9675eae"),
+            ("Bianca-style-study","cartoon-black-woman-character","5ab5f519ab281536f6edd0efc64253c6088f3d75ec4a945d314f00f27df15ec9"),
+            ("Helena-style-study","cartoon-businesswoman-character","1f599b54df2352202b997351e887b624b59ad53f0350a7014640c2c4baeea01d")]
+          for name,slug,key in models:
+              row={"candidate":name,"source":"https://mint.gg/free-3d-models/"+slug,"license":"CC0-1.0","use":"static AI-generated style study only; requires rig and clothes redesign"}
+              try:
+                  data=fetch("https://cdn.mint.gg/owned-artifacts/"+key,10*1024*1024)
+                  magic,ver,length=struct.unpack_from("<4sII",data)
+                  n,t=struct.unpack_from("<II",data,12)
+                  assert magic==b"glTF" and ver==2 and length==len(data) and t==0x4e4f534a
+                  d=json.loads(data[20:20+n])
+                  file=out/(name+".glb");file.write_bytes(data)
+                  row.update(status="downloaded",file=file.name,bytes=len(data),sha256=hashlib.sha256(data).hexdigest(),skins=len(d.get("skins",[])),animations=len(d.get("animations",[])))
+              except Exception as e:row.update(status="not downloaded",reason=str(e)[:250])
+              results.append(row)
+          (out/"source-report.json").write_text(json.dumps(results,indent=2))
+          print(json.dumps(results,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cartoon-character-candidates
+          path: cartoon-candidates/
+          retention-days: 14
+          if-no-files-found: error
