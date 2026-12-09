@@ -1,4 +1,4 @@
-name: Starlight Studio 3.8 - Cartoon Android Test
+name: Starlight Studio 3.9 - Cartoon Android Test
 on:
   push:
     branches: [cartoon-model-scout]
@@ -85,6 +85,9 @@ jobs:
           grep -q STARLIGHT_CARTOON_CAST_ASSETS_PASS out/cartoon-cast.log
           python tools/cartoon_identity.py game/art/characters | tee out/cartoon-identity.log
           grep -q STARLIGHT_CARTOON_IDENTITY_PASS out/cartoon-identity.log
+          python tools/cartoon_repair.py game/art/characters /tmp/starlight-cartoon-portrait/Rain-evaluation.glb out/garment-repair.json | tee out/garment-repair.log
+          grep -q STARLIGHT_GARMENT_REPAIR_PASS out/garment-repair.log
+          printf '\n3.9: continuous garment surface and material partition; head and hair refinement with preserved skin attributes.\n' >> game/art/characters/cartoon-cast_LICENSE.txt
           cp game/art/characters/cartoon-identity-report.json out/cartoon-identity-report.json
           cp game/art/characters/cartoon-cast-report.json out/cartoon-cast-report.json
           rm -f game/art/characters/lia_*.glb game/art/characters/bianca.glb game/art/characters/helena.glb
@@ -104,7 +107,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-3.8-Cartoon-Cast-GLBs
+          name: Starlight-3.9-Cartoon-Cast-GLBs
           path: |
             game/art/characters/rain_trial.glb
             game/art/characters/cartoon_bianca.glb
@@ -112,6 +115,7 @@ jobs:
             game/art/characters/cartoon-cast_LICENSE.txt
             out/cartoon-cast-report.json
             out/cartoon-identity-report.json
+            out/garment-repair.json
             out/quad-source/*.obj
           if-no-files-found: error
           retention-days: 14
@@ -183,7 +187,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libgl1-mesa-dri
           mkdir -p out/screens
-          LIBGL_ALWAYS_SOFTWARE=1 timeout 120 xvfb-run -a -s '-screen 0 900x1600x24' godot --path game --rendering-method gl_compatibility --resolution 720x1280 -- --qa-portraits 2>&1 | tee out/portraits.log
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s '-screen 0 900x1600x24' godot --path game --rendering-method gl_compatibility --resolution 720x1280 -- --qa-portraits 2>&1 | tee out/portraits.log
           grep -q STARLIGHT_CAST_PORTRAITS_PASS out/portraits.log
           python - <<'PY'
           from pathlib import Path
@@ -204,7 +208,7 @@ jobs:
           grep -q STARLIGHT_HOME_CARTOON_PASS out/render.log
           grep -q STARLIGHT_CARTOON_CAST_PASS out/render.log
           cp "$HOME/.local/share/godot/app_userdata/Starlight Studio/"*.png out/screens/
-          for n in home merge wardrobe looks missions story merge_effect wardrobe_emerald wardrobe_ruby wardrobe_cartoon story_cartoon_bianca story_cartoon_helena portrait_rain_trial portrait_cartoon_bianca portrait_cartoon_helena; do
+          for n in home merge wardrobe looks missions story merge_effect wardrobe_emerald wardrobe_ruby wardrobe_cartoon story_cartoon_bianca story_cartoon_helena portrait_rain_trial portrait_cartoon_bianca portrait_cartoon_helena cast_rain_trial_front cast_rain_trial_side cast_cartoon_bianca_front cast_cartoon_bianca_side cast_cartoon_helena_front cast_cartoon_helena_side; do
             test -s "out/screens/$n.png"
           done
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/render.log; then exit 1; fi
@@ -212,29 +216,30 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.8-cartoon-test.apk" 2>&1 | tee out/export.log
-          test -s out/Starlight-Studio-v3.8-cartoon-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v3.8-cartoon-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v3.8-cartoon-test.apk
-          unzip -l out/Starlight-Studio-v3.8-cartoon-test.apk | grep 'lib/arm64-v8a/libstudio'
-          unzip -tq out/Starlight-Studio-v3.8-cartoon-test.apk
-          if unzip -Z1 out/Starlight-Studio-v3.8-cartoon-test.apk | grep -E '/(lia_[012]|bianca|helena)\.glb(\.|$)'; then echo "Legacy character in APK"; exit 1; fi
-          sha256sum out/Starlight-Studio-v3.8-cartoon-test.apk
-          ls -lh out/Starlight-Studio-v3.8-cartoon-test.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.9-cartoon-test.apk" 2>&1 | tee out/export.log
+          test -s out/Starlight-Studio-v3.9-cartoon-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v3.9-cartoon-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v3.9-cartoon-test.apk
+          unzip -l out/Starlight-Studio-v3.9-cartoon-test.apk | grep 'lib/arm64-v8a/libstudio'
+          unzip -tq out/Starlight-Studio-v3.9-cartoon-test.apk
+          if unzip -Z1 out/Starlight-Studio-v3.9-cartoon-test.apk | grep -E '/(lia_[012]|bianca|helena)\.glb(\.|$)'; then echo "Legacy character in APK"; exit 1; fi
+          sha256sum out/Starlight-Studio-v3.9-cartoon-test.apk
+          ls -lh out/Starlight-Studio-v3.9-cartoon-test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.8-Cartoon-Test-APK
-          path: out/Starlight-Studio-v3.8-cartoon-test.apk
+          name: Starlight-Studio-3.9-Cartoon-Test-APK
+          path: out/Starlight-Studio-v3.9-cartoon-test.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.8-Cartoon-Test-QA
+          name: Starlight-Studio-3.9-Cartoon-Test-QA
           path: |
             out/*.log
             out/cartoon-cast-report.json
             out/cartoon-identity-report.json
+            out/garment-repair.json
             out/screens/*.png
           if-no-files-found: warn
           retention-days: 14

@@ -900,6 +900,18 @@ func run_portraits():
         await get_tree().create_timer(.8).timeout
         await RenderingServer.frame_post_draw
         assert(vp.get_texture().get_image().save_png("user://portrait_"+actor_name+".png")==OK)
+        vp.size=Vector2i(540,760)
+        model_view.camera.position=Vector3(0,1.52,5.2)
+        model_view.camera.fov=33
+        model_view.camera.look_at(Vector3(0,1.32,0))
+        await get_tree().create_timer(0.9).timeout
+        await RenderingServer.frame_post_draw
+        assert(vp.get_texture().get_image().save_png("user://cast_"+actor_name+"_front.png")==OK)
+        model_view.camera.position=Vector3(2.6,1.52,4.5)
+        model_view.camera.look_at(Vector3(0,1.32,0))
+        await get_tree().create_timer(0.9).timeout
+        await RenderingServer.frame_post_draw
+        assert(vp.get_texture().get_image().save_png("user://cast_"+actor_name+"_side.png")==OK)
         vp.queue_free()
         await get_tree().process_frame
     for outfit_index in range(3):
