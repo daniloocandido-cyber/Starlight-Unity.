@@ -97,6 +97,9 @@ label[~seed] = label[seed][nn]
 label[back_head] = HAIR
 label[(y < -0.82)] = SHOES
 label[legzone & (label != SHOES)] = JEANS
+# hair locks hanging over the shoulders are never the top garment
+label[(label == TOP) & (y > 0.34) & (np.abs(x) > 0.13)] = HAIR
+label[(label == TOP) & (y > 0.52)] = HAIR
 label[(y > 0.10) & (y < 0.52) & (np.abs(x) < 0.16) & (label == SKIN) & (z < 0.0) & (y < 0.40)] = TOP
 base = {}
 for k in (HAIR, SKIN, TOP, JEANS, SHOES):
