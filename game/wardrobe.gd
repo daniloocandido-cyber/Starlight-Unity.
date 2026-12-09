@@ -88,7 +88,7 @@ func _ready():
     env.background_color=Color("#b8a2ba")
     env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
     env.ambient_light_color=Color("#fff3ec")
-    env.ambient_light_energy=0.26
+    env.ambient_light_energy=0.62
     var sky=Sky.new()
     var pano=PanoramaSkyMaterial.new()
     pano.panorama=load("res://art/studio_env.jpg")
@@ -103,9 +103,12 @@ func _ready():
     add_child(camera)
     camera.look_at(Vector3(0,1.31,0))
     camera.current=true
-    light(Vector3(-3,5,4),"#fff1df",0.56,true)
-    light(Vector3(4,4,-3),"#ffd4b8",0.33,false)
-    light(Vector3(2,2,4),"#e4e6ff",0.23,false)
+    # Broad, balanced studio lighting avoids the old hard-edged wall shadows.
+    light(Vector3(-3,5,4),"#fff1df",0.40,false)
+    light(Vector3(4,4,-3),"#ffd4b8",0.22,false)
+    light(Vector3(2,2,4),"#e4e6ff",0.22,false)
+    if actor=="rain_trial":
+        light(Vector3(-2,2,3),"#fff5f0",0.16,false)
     build_room()
     build_avatar()
     avatar.scale=Vector3.ONE*0.94
@@ -202,6 +205,11 @@ func build_avatar():
     avatar.add_child(model)
     imported_meshes=[]
     find_meshes(model)
+    if actor=="rain_trial":
+        for mi in imported_meshes:
+            var part=String(mi.name).to_lower()
+            if part.contains("eye_cornea") or part.contains("eye_dots"):
+                mi.visible=false
     assert(not imported_meshes.is_empty(),"Imported model has no mesh")
     # Fit the imported human to the existing room without modifying its skeleton.
     var bounds=AABB()

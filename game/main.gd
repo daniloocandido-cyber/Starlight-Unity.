@@ -1,8 +1,9 @@
 extends Control
 const Showroom=preload("res://showroom.gd")
 const Wardrobe=preload("res://wardrobe.gd")
-# Session-only technical preview, never replaces the saved heroine or outfits.
-var cartoon_trial=false
+# Cartoon preview is the default visible heroine on launch. Original wardrobe retained for comparison.
+var cartoon_trial=true
+var active_hero_view: Node3D
 const INK=Color("#37283d")
 const WINE=Color("#77486b")
 const CREAM=Color("#fff9f4")
@@ -319,7 +320,8 @@ func background(hero=false):
         vp.msaa_3d=Viewport.MSAA_2X
         sc.add_child(vp)
         var model_view=Wardrobe.new()
-        model_view.actor=actor
+        model_view.actor="rain_trial" if actor=="lia" and cartoon_trial else actor
+        active_hero_view=model_view
         model_view.index=core.outfit()
         model_view.room_level=core.room_level()
         vp.add_child(model_view)
@@ -332,7 +334,7 @@ func header():
     var top=panel(scene,Rect2(14,12,692,138),Color("#fff8f4"),Color("#cfb7d4"),24,true)
     panel(top,Rect2(7,6,678,124),Color.TRANSPARENT,Color("#eee0e9"),19)
     panel(top,Rect2(13,8,80,80),GOLD,Color("#ffebbc"),40,true)
-    pic(top,"hero_head",Rect2(17,12,72,72))
+    pic(top,"cartoon_head" if cartoon_trial else "hero_head",Rect2(17,12,72,72))
     var brand=label(top,"STARLIGHT",Rect2(106,3,386,44),37,WINE,HORIZONTAL_ALIGNMENT_LEFT)
     brand.add_theme_font_override("font",editorial)
     label(top,"A T E L I Ê   A U R O R A",Rect2(108,46,382,26),16,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
@@ -394,11 +396,11 @@ func home():
     button(scene,Rect2(554,174,144,108),"Camarim","dress",func():navigate("wardrobe"),true,true)
     button(scene,Rect2(554,292,144,108),"Missões","star",func():navigate("missions"),false,true)
     panel(scene,Rect2(30,h-357,70,3),GOLD,Color.TRANSPARENT,1)
-    var title=label(scene,"Lia Moraes",Rect2(28,h-346,660,68),50,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
+    var title=label(scene,"Lia • prévia cartoon" if cartoon_trial else "Lia Moraes",Rect2(28,h-346,660,68),42,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
     title.add_theme_font_override("font",editorial)
     title.add_theme_color_override("font_shadow_color",Color("#321427"))
     title.add_theme_constant_override("shadow_offset_y",3)
-    label(scene,"A primeira coleção começa aqui.",Rect2(30,h-281,660,35),22,GOLD)
+    label(scene,"Modelo experimental • Rain Rig (CC) Blender Foundation" if cartoon_trial else "A primeira coleção começa aqui.",Rect2(30,h-281,660,35),16 if cartoon_trial else 22,GOLD)
     var order=panel(scene,Rect2(20,h-237,680,115),Color("#fff2de"),Color("#e7be7c"),22,true)
     panel(order,Rect2(7,6,666,103),Color.TRANSPARENT,Color("#e9cfae"),17)
     pic(order,"client_head",Rect2(12,9,96,96))
@@ -682,7 +684,7 @@ func wardrobe_page():
     vp.add_child(showroom)
     var tag=panel(scene,Rect2(34,232,190,38),Color("#fff8f1"),Color("#ead4b7"),12,true)
     label(tag,"TESTE CARTOON" if cartoon_trial else "PROVADOR 3D",Rect2(0,0,190,38),17,WINE,HORIZONTAL_ALIGNMENT_CENTER,true)
-    button(scene,Rect2(422,232,258,44),"Voltar para Lia" if cartoon_trial else "Testar cartoon","",toggle_cartoon_trial,cartoon_trial)
+    button(scene,Rect2(422,232,258,44),"Comparar original" if cartoon_trial else "Visual cartoon","",toggle_cartoon_trial,cartoon_trial)
     var y=showroom_rect.end.y+15
     if cartoon_trial:
         var trial_card=panel(scene,Rect2(20,y,680,157),CREAM,Color("#cdb5dc"),17,true)
@@ -690,7 +692,7 @@ func wardrobe_page():
         label(trial_card,"Modelo experimental • piscar, sorrir e mover a cabeça",Rect2(16,48,648,30),17,INK)
         label(trial_card,"Rain Rig (CC) Blender Foundation | studio.blender.org",Rect2(16,83,648,26),15,INK)
         label(trial_card,"CC BY 4.0 • texturas reduzidas e animação adaptada",Rect2(16,113,648,26),15,INK)
-        button(scene,Rect2(20,y+168,334,54),"Voltar à Lia","",toggle_cartoon_trial,false)
+        button(scene,Rect2(20,y+168,334,54),"Comparar original","",toggle_cartoon_trial,false)
         button(scene,Rect2(366,y+168,334,54),"Acessórios","",func():navigate("looks"),false)
         return
     label(scene,"Escolha o vestido",Rect2(22,y,676,34),22,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
@@ -888,13 +890,20 @@ func run_qa():
     assert(test.upgrade_room())
     assert(copy.restore(test.snapshot(),1000))
     assert(copy.outfit()==1 and copy.room_level()==1 and copy.mission_claimed(3))
+    assert(cartoon_trial,"Cartoon must be enabled by default")
     for p in ["home","merge","wardrobe","looks","missions","story"]:
         page=p
         draw_page(false)
         await get_tree().process_frame
         await get_tree().process_frame
+        if p=="home":
+            assert(is_instance_valid(active_hero_view))
+            assert(active_hero_view.actor=="rain_trial")
+            assert(active_hero_view.rig_bones>=392 and active_hero_view.idle_playing)
+            print("STARLIGHT_HOME_CARTOON_PASS")
         if p=="wardrobe":
             assert(is_instance_valid(showroom))
+            assert(showroom.actor=="rain_trial")
             assert(not showroom.imported_meshes.is_empty())
             assert(showroom.rig_bones>=40)
             assert(showroom.idle_playing)
@@ -903,6 +912,8 @@ func run_qa():
             await RenderingServer.frame_post_draw
             var image=get_viewport().get_texture().get_image()
             assert(image.save_png("user://"+p+".png")==OK)
+    # Keep original dress variants available and independently verified.
+    cartoon_trial=false
     if capture:
         core.choose_outfit(1)
         page="wardrobe"
