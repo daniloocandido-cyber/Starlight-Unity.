@@ -85,10 +85,10 @@ func light(p: Vector3,c: String,energy: float,shadows: bool):
 func _ready():
     var env=Environment.new()
     env.background_mode=Environment.BG_COLOR
-    env.background_color=Color("#b8a2ba")
+    env.background_color=Color("#423047")
     env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
     env.ambient_light_color=Color("#fff3ec")
-    env.ambient_light_energy=0.62
+    env.ambient_light_energy=0.56
     var sky=Sky.new()
     var pano=PanoramaSkyMaterial.new()
     pano.panorama=load("res://art/studio_env.jpg")
@@ -103,12 +103,13 @@ func _ready():
     add_child(camera)
     camera.look_at(Vector3(0,1.31,0))
     camera.current=true
-    # Broad, balanced studio lighting avoids the old hard-edged wall shadows.
-    light(Vector3(-3,5,4),"#fff1df",0.40,false)
-    light(Vector3(4,4,-3),"#ffd4b8",0.22,false)
-    light(Vector3(2,2,4),"#e4e6ff",0.22,false)
+    # Warm key and cool fill define the face and clothing; rim separates hair.
+    # Only the key casts shadows to constrain the Android rendering cost.
+    light(Vector3(-3,5,4),"#fff0db",0.72,true)
+    light(Vector3(4,4,-3),"#ffd2ac",0.48,false)
+    light(Vector3(2,2,4),"#dfe7ff",0.34,false)
     if actor=="rain_trial":
-        light(Vector3(-2,2,3),"#fff5f0",0.16,false)
+        light(Vector3(-2,2,3),"#fff5f0",0.12,false)
     build_room()
     build_avatar()
     avatar.scale=Vector3.ONE*0.94
@@ -116,12 +117,12 @@ func _ready():
     t.tween_property(avatar,"scale",Vector3.ONE,0.48).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func build_room():
-    var cream=material("#a99a96",0.0,0.86)
-    var pale=material("#ada1b2",0.0,0.78)
-    var trim=material("#b89860",0.48,0.38)
-    var lilac=material("#786483",0.0,0.69)
-    var wood=material("#ad795c",0.03,0.66)
-    var deep=material("#67495f",0.03,0.72)
+    var cream=material("#755267",0.0,0.83)
+    var pale=material("#b395aa",0.0,0.68)
+    var trim=material("#d0a465",0.52,0.32)
+    var lilac=material("#513657",0.0,0.74)
+    var wood=material("#875a4b",0.03,0.62)
+    var deep=material("#4c2b4c",0.03,0.72)
     var marble=material("#e3d8cc",0.03,0.45)
     marble.albedo_texture=load("res://art/marble.png")
     box(self,Vector3(0,-0.08,0),Vector3(8,0.12,8),wood)
@@ -131,6 +132,11 @@ func build_room():
     box(self,Vector3(0,1.65,-2.04),Vector3(8,3.3,0.19),cream)
     box(self,Vector3(0,0.10,-1.90),Vector3(8,0.20,0.12),pale)
     box(self,Vector3(0,3.14,-1.90),Vector3(8,0.14,0.12),trim)
+    var wall_inset=material("#62435c",0.0,0.78)
+    for x in [-2.0,2.0]:
+        box(self,Vector3(x,1.64,-1.89),Vector3(1.12,2.15,0.08),wall_inset)
+        box(self,Vector3(x,2.70,-1.82),Vector3(1.12,0.025,0.05),trim)
+        box(self,Vector3(x,0.58,-1.82),Vector3(1.12,0.025,0.05),trim)
     # Central arched fitting alcove with a decorative inset, not a simulated mirror.
     box(self,Vector3(0,1.16,-1.87),Vector3(1.66,2.30,0.13),trim)
     oval(self,Vector3(0,2.22,-1.86),Vector3(1.66,1.66,0.16),trim)
@@ -171,11 +177,13 @@ func build_room():
         oval(self,Vector3(2.0+cos(a)*.46,2.03+sin(a)*.60,-1.46),Vector3.ONE*.075,bulb)
     cylinder(self,Vector3(1.72,1.31,-.91),.10,.12,.16,deep)
     cylinder(self,Vector3(2.14,1.35,-1.1),.08,.09,.23,trim)
-    var rug=material("#cb99ad" if room_level==0 else "#a9bbb5",0.0,.86)
+    var rug=material("#ab527e" if room_level==0 else "#508c86",0.0,.86)
     var r=cylinder(self,Vector3(0,.025,.03),1.32,1.32,.045,rug)
     r.scale.z=.80
     var r2=torus(self,Vector3(0,.05,.03),1.20,.017,trim)
     r2.scale.z=.80
+    var inner_ring=torus(self,Vector3(0,.052,.03),1.12,.008,trim)
+    inner_ring.scale.z=.80
     if room_level>=1:
         var velvet=material("#8da9a4",0.0,.76)
         oval(self,Vector3(-1.90,.39,.24),Vector3(1.05,.43,.76),velvet)

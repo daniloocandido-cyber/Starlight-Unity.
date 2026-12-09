@@ -1,4 +1,4 @@
-name: Starlight Studio 3.4 - Cartoon Android Test
+name: Starlight Studio 3.5 - Cartoon Android Test
 on:
   push:
     branches: [cartoon-model-scout]
@@ -209,24 +209,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.4-cartoon-test.apk" 2>&1 | tee out/export.log
-          test -s out/Starlight-Studio-v3.4-cartoon-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v3.4-cartoon-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v3.4-cartoon-test.apk
-          unzip -l out/Starlight-Studio-v3.4-cartoon-test.apk | grep 'lib/arm64-v8a/libstudio'
-          unzip -tq out/Starlight-Studio-v3.4-cartoon-test.apk
-          sha256sum out/Starlight-Studio-v3.4-cartoon-test.apk
-          ls -lh out/Starlight-Studio-v3.4-cartoon-test.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.5-cartoon-test.apk" 2>&1 | tee out/export.log
+          test -s out/Starlight-Studio-v3.5-cartoon-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/Starlight-Studio-v3.5-cartoon-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Starlight-Studio-v3.5-cartoon-test.apk
+          unzip -l out/Starlight-Studio-v3.5-cartoon-test.apk | grep 'lib/arm64-v8a/libstudio'
+          unzip -tq out/Starlight-Studio-v3.5-cartoon-test.apk
+          sha256sum out/Starlight-Studio-v3.5-cartoon-test.apk
+          ls -lh out/Starlight-Studio-v3.5-cartoon-test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.4-Cartoon-Test-APK
-          path: out/Starlight-Studio-v3.4-cartoon-test.apk
+          name: Starlight-Studio-3.5-Cartoon-Test-APK
+          path: out/Starlight-Studio-v3.5-cartoon-test.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.4-Cartoon-Test-QA
+          name: Starlight-Studio-3.5-Cartoon-Test-QA
           path: |
             out/*.log
             out/screens/*.png
