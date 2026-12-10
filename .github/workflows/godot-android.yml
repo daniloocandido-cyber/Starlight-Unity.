@@ -1,4 +1,4 @@
-name: Starlight Studio 3.22 - Clean skin, real eyelids
+name: Starlight Studio 3.23 - Clean seams
 on:
   push:
     branches: [claude/starlight-3.10, claude/starlight-3.11, claude/starlight-3.12, claude/starlight-3.13, claude/starlight-3.14, claude/starlight-3.15, claude/starlight-3.16, claude/starlight-3.17, claude/starlight-3.18, claude/starlight-3.19, claude/starlight-3.20, claude/starlight-3.21]
@@ -232,8 +232,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.22.apk" 2>&1 | tee out/export.log
-          APK=out/Starlight-Studio-v3.22.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.23.apk" 2>&1 | tee out/export.log
+          APK=out/Starlight-Studio-v3.23.apk
           {
             set -x
             test -s "$APK"
@@ -249,14 +249,14 @@ jobs:
           cat out/export-checks.log
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.22-APK
-          path: out/Starlight-Studio-v3.22.apk
+          name: Starlight-Studio-3.23-APK
+          path: out/Starlight-Studio-v3.23.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.22-QA
+          name: Starlight-Studio-3.23-QA
           path: |
             out/*.log
             out/cartoon-cast-report.json
@@ -269,11 +269,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.22-build-${{ github.run_number }}"
+          TAG="v3.23-build-${{ github.run_number }}"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Starlight Studio 3.22 (build ${{ github.run_number }})" \
-            --notes "3.22: cabelo não gruda mais nas axilas quando a Lia levanta os braços (o cabelo agora segue só a cabeça), pele sem furinhos nem riscos escuros (triângulos virados corrigidos), olhos fechando de verdade: pálpebra da cor exata da pele e cílios em arco, a regata trocando de cor com a borda limpa seguindo o tecido. Esta versão instala por cima da 3.21 sem desinstalar." \
-            out/Starlight-Studio-v3.22.apk
+            --title "Starlight Studio 3.23 (build ${{ github.run_number }})" \
+            --notes "3.23: bordas da calça e da regata mais limpas (menos fiapos claros na cintura, bolsos e gola). Mantém as correções da 3.22: axila limpa com os braços para cima e olhos fechando com pálpebra da cor da pele. Instala por cima sem desinstalar." \
+            out/Starlight-Studio-v3.23.apk
       - name: Push QA screenshots and logs to the qa-captures branch
         if: always()
         shell: bash

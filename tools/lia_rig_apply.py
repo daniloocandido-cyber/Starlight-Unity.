@@ -87,13 +87,17 @@ def repair_uvs(P, N, UV, I, tex, source, eyes=None):
     simg = img(S_tex); dimg = img(tex)
     s_uv = S_UV[S_I].mean(1); s_col = samp(simg, s_uv)
     tree = cKDTree(norm(S_P[S_I].mean(1), S_P)); DP = norm(P, P)
-    bary = np.array([[1/3, 1/3, 1/3], [0.6, 0.2, 0.2], [0.2, 0.6, 0.2], [0.2, 0.2, 0.6]])
+    # Samples reach close to the corners and edges too: a sliver of gutter along one edge is enough
+    # to draw a pale frayed line (waistband, pockets, neckline).
+    bary = np.array([[1/3, 1/3, 1/3], [0.6, 0.2, 0.2], [0.2, 0.6, 0.2], [0.2, 0.2, 0.6],
+                     [0.82, 0.09, 0.09], [0.09, 0.82, 0.09], [0.09, 0.09, 0.82],
+                     [0.46, 0.46, 0.08], [0.46, 0.08, 0.46], [0.08, 0.46, 0.46]])
     def check(Itri, UVtri):
         pts = np.einsum('sk,tkc->tsc', bary, DP[Itri]).reshape(-1, 3)
         _, nn = tree.query(pts, k=3)
-        ref = s_col[nn].mean(1).reshape(len(Itri), 4, 3)
+        ref = s_col[nn].mean(1).reshape(len(Itri), len(bary), 3)
         own = samp(dimg, np.einsum('sk,tkc->tsc', bary, UVtri))
-        return (np.linalg.norm(own-ref, axis=2) > 0.25).sum(1) >= 3
+        return (np.linalg.norm(own-ref, axis=2) > 0.22).sum(1) >= 2
     flag = check(I, UV[I])
     if eyes is not None:
         # The painted eyes are fine detail that both meshes place slightly differently: leave them alone.
