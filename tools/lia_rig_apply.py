@@ -120,6 +120,25 @@ def repair_uvs(P, N, UV, I, tex, source, eyes=None):
     print('STARLIGHT_LIA_UV_REPAIR', k, 'triangles re-mapped,', int(still.sum()), 'painted flat')
     return P, N, UV, I
 
+def hair_weights(H, jp, names, nj, eyes=None):
+    # 3.22: hair hangs from the head but rests on the neck and shoulders. Between shoulder height and
+    # ear height it blends head -> neck -> upper spine, and where it lies on a shoulder part of it rides
+    # with that clavicle. A rigid head-only lock used to swing through the neck and armpits.
+    y0 = jp['R_Upperarm'][1]-0.02
+    y1 = float(np.mean(eyes[:, 1]))-0.01 if eyes is not None else jp['Head'][1]+0.09
+    a = np.clip((H[:, 1]-y0)/(y1-y0), 0.0, 1.0); a = a*a*(3-2*a)
+    W = np.zeros((len(H), nj))
+    W[:, names.index('Head')] = a*a
+    W[:, names.index('NeckTwist02')] = 2*a*(1-a)
+    low = (1-a)**2
+    nx = jp['NeckTwist01'][0]
+    side = np.clip((np.abs(H[:, 0]-nx)-0.04)/0.05, 0.0, 1.0)*0.5
+    W[:, names.index('Spine02')] = low*(1-side)
+    for sd, sign in (('R', -1), ('L', 1)):
+        on = np.sign(H[:, 0]-nx) == sign
+        W[on, names.index(sd+'_Clavicle')] = (low*side)[on]
+    return W
+
 def main(src, rig, out, source=None):
     P, N, UV, I, tex = load(src)
     if source and 'base' in tex:
@@ -138,6 +157,7 @@ def main(src, rig, out, source=None):
     s = (shi[1]-slo[1])/(hi[1]-lo[1])
     c = (lo+hi)/2; sc = (slo+shi)/2
     Q = (P-np.array([c[0], lo[1], c[2]]))*s+np.array([sc[0], slo[1], sc[2]])
+    skin_forced = np.zeros(len(P), bool)
     d, nn = cKDTree(S).query(Q, k=4)
     w = 1.0/(d+1e-5)**2; w /= w.sum(1, keepdims=True)
     J = z['src_joints'].astype(int); Wt = z['src_weights'].astype(float)
@@ -179,18 +199,15 @@ def main(src, rig, out, source=None):
             g = np.zeros(wid.max()+1); np.add.at(g, wid, arr); arr[:] = g[wid]
         hs /= np.maximum(aw, 1e-12); ss /= np.maximum(aw, 1e-12)
         _, kn = cKDTree(P).query(P, k=16)
-        hair_mask = (hs[kn].mean(1) >= 0.5) & (ss < 0.5) & (yn > 0.6)
+        hair_mask = (hs[kn].mean(1) >= 0.5) & (ss < 0.5) & (yn > 0.6) & ~skin_forced
     # 3.22: hair never follows the arms. Miora bound the hair over the shoulders to the clavicles and
     # upper arms, so raised arms dragged dark strands into the armpits. Hair now hangs from the head,
     # blending into the upper spine where it rests on the shoulders.
     names0 = [str(x) for x in z['joints']]
     jp = {nm: np.linalg.inv(z['ibm'][k])[:3, 3] for k, nm in enumerate(names0)}
     if hair_mask.any():
-        neck_y = jp['NeckTwist01'][1]
-        a = np.clip((Q[hair_mask, 1]-(neck_y-0.035))/0.08, 0.0, 1.0); a = a*a*(3-2*a)
-        acc[hair_mask] = 0.0
-        acc[hair_mask, names0.index('Head')] = a
-        acc[hair_mask, names0.index('Spine02')] = 1.0-a
+        HW = hair_weights(Q[hair_mask], jp, names0, acc.shape[1], z['eyes'] if 'eyes' in z.files else None)
+        acc[hair_mask] = HW
     print('STARLIGHT_LIA_HAIR', int(hair_mask.sum()), 'hair verts off the arms')
     # 3.20: the tank top belongs to the torso. Arm bones keep only a little influence on it,
     # the rest goes to the clavicle and upper spine, so raised arms no longer drag the fabric.
@@ -203,9 +220,7 @@ def main(src, rig, out, source=None):
     acc = smooth_weights(acc, I, Q, z)
     if hair_mask.any():
         # The shoulder smoothing must not hand arm weight back to the hair.
-        acc[hair_mask] = 0.0
-        acc[hair_mask, names0.index('Head')] = a
-        acc[hair_mask, names0.index('Spine02')] = 1.0-a
+        acc[hair_mask] = HW
         near = np.zeros(len(P), bool)
         for side in ('L', 'R'):
             near |= np.linalg.norm(Q-jp[side+'_Upperarm'], axis=1) < 0.09

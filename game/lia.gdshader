@@ -1,7 +1,9 @@
 shader_type spatial;
 // 3.19: textured Hunyuan3D Lia. The vertex alpha marks her top (0 = top), so the wardrobe
 // can recolour only the garment while keeping the fabric shading from the texture.
-render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+// 3.22: both faces are drawn. In wide poses (arms up, chin up) a few skin triangles of the armpit and
+// neck fold over; with back faces culled they turned see-through and the dark hair behind showed.
+render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
