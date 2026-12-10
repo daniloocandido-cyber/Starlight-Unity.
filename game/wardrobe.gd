@@ -353,7 +353,7 @@ func build_avatar():
         if idle_playing:break
     assert(rig_bones>=40 and idle_playing,"Missing animated skeleton: "+model_name)
 
-func play_action(clip: String, blend=0.5) -> bool:
+func play_action(clip: String, blend=0.35) -> bool:
     if anim_player==null or not anim_player.has_animation(clip):return false
     anim_player.play(clip,blend)
     last_gesture=clip
@@ -373,7 +373,7 @@ func react() -> String:
 func _on_clip_finished(clip):
     if anim_player==null or clip in ["idle","idle2"]:return
     # Back to the natural mocap idle (weight shift, breathing, head) between gestures.
-    anim_player.play(base_idle,0.7)
+    anim_player.play(base_idle,0.45)
     base_since=elapsed
     next_gesture_at=elapsed+randf_range(3.6,6.4)
 
@@ -488,11 +488,11 @@ func _process(delta: float):
             var options=[]
             for g in GESTURES:
                 if g!=last_gesture and anim_player.has_animation(g):options.append(g)
-            if not options.is_empty():play_action(options[randi()%options.size()],0.6)
+            if not options.is_empty():play_action(options[randi()%options.size()],0.45)
             next_gesture_at=elapsed+30.0
         elif elapsed-base_since>7.5 and anim_player.has_animation("idle2"):
             base_idle="idle2" if base_idle=="idle" else "idle"
-            anim_player.play(base_idle,1.2)
+            anim_player.play(base_idle,0.9)
             base_since=elapsed
     if is_instance_valid(static_model):
         # Procedural idle for the sculpted cast: breathing and a gentle weight shift.

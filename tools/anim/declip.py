@@ -57,48 +57,72 @@ def main(path):
         p = np.einsum('nij,nj->ni', A[:, :3, :3], P[ids])+A[:, :3, 3]
         if normals is None: return p
         n = np.einsum('nij,nj->ni', A[:, :3, :3], normals); return p, n/np.linalg.norm(n, axis=1, keepdims=True)
-    GAP = 0.012
+    # 3.25: contact is allowed (a hand resting on the hip), only sinking is corrected. A relaxed arm first
+    # bends a little more at the elbow (the hand comes slightly forward, off the thigh), the wrist turns
+    # at most a few degrees, and the shoulder only takes what is left: the arms keep hanging close to the
+    # body instead of opening like a doll's.
+    GAP = 0.0
+    LIMIT = {'elbow': np.radians(12.0), 'wrist': np.radians(6.0), 'shoulder': np.radians(10.0)}
+    FWD = np.array([0.0, 0.0, 1.0])
     report = {}
+    def measure(Ws, s, bp, bn, tr):
+        hp = skin(hands[s], Ws)
+        d, j = tr.query(hp, k=1)
+        near = d < 0.05
+        if not near.any(): return 0.0, None, None
+        depth = GAP-((hp[near]-bp[j[near]])*bn[j[near]]).sum(1)
+        i = int(np.argmax(depth))
+        if depth[i] <= 0: return 0.0, None, None
+        return float(depth[i]), hp[near][i], bn[j[near][i]]
+    def smooth(v, loop):
+        mode = 'wrap' if loop else 'nearest'
+        mag = np.linalg.norm(v, axis=1)
+        env = gaussian_filter1d(maximum_filter1d(mag, 5, mode=mode), 2.0, mode=mode)
+        dirs = gaussian_filter1d(v, 2.0, axis=0, mode=mode); dn = np.linalg.norm(dirs, axis=1, keepdims=True)
+        return np.where(dn > 1e-9, dirs/np.maximum(dn, 1e-9), 0)*env[:, None]
+    def apply(R, T, f, bone, v):
+        if np.linalg.norm(v) < 1e-7: return
+        Ws = fk(R[f], T[f]); Wp = Ws[par[bone]][:3, :3]; Wb = Ws[bone][:3, :3]
+        q = m2q(Wp.T@rotv(v)@Wb); q /= np.linalg.norm(q)
+        if np.dot(q, R[f, bone]) < 0: q = -q
+        R[f, bone] = q
     for clip in [k[:-2] for k in z if k.endswith('_R')]:
         R = z[clip+'_R'].copy(); T = z[clip+'_T']; nf = len(R); loop = clip in ('idle', 'idle2')
-        total = 0.0
-        for it in range(3):
-            corr = {s: np.zeros((nf, 3)) for s in 'RL'}
-            worst = 0.0
+        first = 0.0; last = 0.0
+        stages = ['shoulder', 'shoulder', 'shoulder'] if clip == 'pose' else ['elbow', 'elbow', 'elbow', 'wrist', 'shoulder', 'shoulder']
+        for it, stage in enumerate(stages):
+            bone_of = {'elbow': '_Forearm', 'wrist': '_Hand', 'shoulder': '_Upperarm'}[stage]
+            corr = {s: np.zeros((nf, 3)) for s in 'RL'}; worst = 0.0
             for f in range(nf):
                 Ws = fk(R[f], T[f]); bp, bn = skin(body, Ws, Nr); tr = cKDTree(bp)
                 for s in 'RL':
-                    hp = skin(hands[s], Ws)
-                    d, j = tr.query(hp, k=1)
-                    near = d < 0.05
-                    if not near.any(): continue
-                    depth = GAP-((hp[near]-bp[j[near]])*bn[j[near]]).sum(1)
-                    if depth.max() <= 0: continue
-                    i = np.argmax(depth); push = bn[j[near][i]]*depth[i]
-                    S = Ws[idx[s+'_Upperarm']][:3, 3]; H = hp.mean(0)
-                    arm = H-S; ax = np.cross(arm, push)
+                    dep, pt, nrm = measure(Ws, s, bp, bn, tr)
+                    if dep <= 0: continue
+                    worst = max(worst, dep)
+                    pivot = Ws[idx[s+bone_of]][:3, 3]; arm = pt-pivot
+                    if stage == 'elbow':
+                        ax = np.cross(arm, FWD)
+                        ang = np.arctan2(dep*1.6, np.linalg.norm(arm))
+                    else:
+                        ax = np.cross(arm, nrm); ang = np.arctan2(dep, np.linalg.norm(arm))
                     if np.linalg.norm(ax) < 1e-9: continue
-                    ang = np.arctan2(np.linalg.norm(push), np.linalg.norm(arm))
-                    corr[s][f] = ax/np.linalg.norm(ax)*ang; worst = max(worst, depth[i])
-            if worst <= 0.0015: break
-            total = max(total, worst)
+                    corr[s][f] = ax/np.linalg.norm(ax)*min(ang, LIMIT[stage])
+            if it == 0: first = worst
+            last = worst
+            if worst <= 0.003: break
             for s in 'RL':
-                v = corr[s]; mag = np.linalg.norm(v, axis=1)
-                mode = 'wrap' if loop else 'nearest'
-                env = gaussian_filter1d(maximum_filter1d(mag, 9, mode=mode), 3.0, mode=mode)
-                dirs = gaussian_filter1d(v, 3.0, axis=0, mode=mode)
-                dn = np.linalg.norm(dirs, axis=1, keepdims=True)
-                v = np.where(dn > 1e-9, dirs/np.maximum(dn, 1e-9), 0)*env[:, None]*1.1
-                ku = idx[s+'_Upperarm']
-                for f in range(nf):
-                    if np.linalg.norm(v[f]) < 1e-6: continue
-                    Ws = fk(R[f], T[f]); Wp = Ws[par[ku]][:3, :3]; Wu = Ws[ku][:3, :3]
-                    Rl = Wp.T@rotv(v[f])@Wu; q = m2q(Rl); q /= np.linalg.norm(q)
-                    if np.dot(q, R[f, ku]) < 0: q = -q
-                    R[f, ku] = q
-        z[clip+'_R'] = R; report[clip] = round(total*1000, 1)
+                v = smooth(corr[s], loop); bone = idx[s+bone_of]
+                for f in range(nf): apply(R, T, f, bone, v[f])
+        # measure what remains after the last stage
+        if last > 0.003:
+            worst = 0.0
+            for f in range(nf):
+                Ws = fk(R[f], T[f]); bp, bn = skin(body, Ws, Nr); tr = cKDTree(bp)
+                for s in 'RL': worst = max(worst, measure(Ws, s, bp, bn, tr)[0])
+            last = worst
+        z[clip+'_R'] = R; report[clip] = (round(first*1000, 1), round(last*1000, 1))
     np.savez_compressed(path, **z)
-    print('STARLIGHT_DECLIP fk_err', float(err), 'worst hand depth fixed (mm):', report)
+    print('STARLIGHT_DECLIP fk_err', float(err), 'hand depth mm before/after:', report)
 
 if __name__ == '__main__':
     main(sys.argv[1])
