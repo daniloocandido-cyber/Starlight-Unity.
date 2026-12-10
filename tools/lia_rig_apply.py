@@ -16,6 +16,11 @@ def node_matrix(nd):
     M[:3, 3] = nd.get('translation', [0, 0, 0])
     return M
 
+_SRC = {}
+def load_source(path):
+    if path not in _SRC: _SRC[path] = load(path)
+    return _SRC[path]
+
 def load(path):
     raw = open(path, 'rb').read(); n = struct.unpack_from('<I', raw, 12)[0]
     j = json.loads(raw[20:20+n]); bn = struct.unpack_from('<I', raw, 20+n)[0]; b = raw[28+n:28+n+bn]
@@ -79,7 +84,7 @@ def pad_texture(tex, source):
     takes the colour of the nearest texel that is used."""
     from PIL import Image
     from scipy.ndimage import binary_closing, distance_transform_edt
-    _, _, S_UV, S_I, _ = load(source)
+    _, _, S_UV, S_I, _ = load_source(source)
     im = np.asarray(Image.open(io.BytesIO(tex['base'][0])).convert('RGB')); h, w = im.shape[:2]
     used = np.zeros((h, w), bool)
     bary = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1/3, 1/3, 1/3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5],
@@ -123,13 +128,150 @@ def smooth_hem(tex, UV, I, region_tris):
     print('STARLIGHT_LIA_HEM', int(to_fab.sum()), 'texels to fabric,', int(to_skin.sum()), 'to skin')
     return tex
 
+EYE_R = 1.3      # eye-space panel half size (eye units)
+EYE_S = 512      # texels per eye panel
+
+def eye_coords(Nn, eyes):
+    """3.30: signed eye coordinates (u right toward her left, v up) of every vertex in the nearer eye's
+    ellipse, plus which eye. Vertices away from the eyes get a sentinel far outside (u = 3)."""
+    best = np.full(len(Nn), 1e9); U = np.full(len(Nn), 3.0); V = np.full(len(Nn), 3.0)
+    side = (Nn[:, 0] > float(np.mean(eyes[:, 0]))).astype(np.float32)
+    order = np.argsort(eyes[:, 0])           # side 0 = eye at smaller x (her right), side 1 = her left
+    for sd, k in enumerate(order):
+        ex, ey, ez, rx, ry = eyes[k][:5]; ry_low = eyes[k][8] if len(eyes[k]) > 8 else ry
+        u = (Nn[:, 0]-ex)/rx; dy = Nn[:, 1]-ey; v = np.where(dy > 0, dy/ry, dy/ry_low)
+        r2 = u*u+v*v; ok = (Nn[:, 2] > ez-0.03) & (r2 < 2.25) & (r2 < best)
+        best[ok] = r2[ok]; U[ok] = u[ok]; V[ok] = v[ok]; side[ok] = sd
+    return U, V, side, best < 2.25
+
+def bake_eyes(source, eyes, out_png):
+    """3.30: the painted eyes become movable. Each eye is re-rendered from the full model into its own
+    eye-space panel; the iris is cut out (and completed under the lids from its own radial pattern) so
+    it can slide behind the eyelids, and the white of the eye is filled in where the iris was."""
+    from PIL import Image
+    from scipy.ndimage import distance_transform_edt, gaussian_filter, binary_fill_holes, binary_opening
+    SP, _, SUV, SI, Stex = load_source(source)
+    atlas = np.asarray(Image.open(io.BytesIO(Stex['base'][0])).convert('RGB')).astype(np.float32)/255.0
+    ah, aw = atlas.shape[:2]
+    lo, hi = SP.min(0), SP.max(0); Hh = hi[1]-lo[1]
+    Nn = np.c_[(SP[:, 0]-(lo[0]+hi[0])/2)/Hh, (SP[:, 1]-lo[1])/Hh, (SP[:, 2]-(lo[2]+hi[2])/2)/Hh]
+    def bilin(uv):
+        x = uv[:, 0]*aw-0.5; y = uv[:, 1]*ah-0.5
+        x0 = np.floor(x).astype(int); y0 = np.floor(y).astype(int); fx = (x-x0)[:, None]; fy = (y-y0)[:, None]
+        def g(yy, xx): return atlas[np.clip(yy, 0, ah-1), np.clip(xx, 0, aw-1)]
+        return (g(y0, x0)*(1-fx)+g(y0, x0+1)*fx)*(1-fy)+(g(y0+1, x0)*(1-fx)+g(y0+1, x0+1)*fx)*fy
+    S = EYE_S; R = EYE_R
+    out = np.zeros((2*S, 2*S, 4), np.float32)
+    report = []
+    for sd, k in enumerate(np.argsort(eyes[:, 0])):
+        ex, ey, ez, rx, ry = eyes[k][:5]; ry_low = eyes[k][8] if len(eyes[k]) > 8 else ry
+        u = (Nn[:, 0]-ex)/rx; dy = Nn[:, 1]-ey; v = np.where(dy > 0, dy/ry, dy/ry_low)
+        tri = np.nonzero((Nn[SI, 2].min(1) > ez-0.03) & ((u[SI]**2+v[SI]**2).min(1) < 2.6))[0]
+        img = np.zeros((S, S, 3), np.float32); zb = np.full((S, S), -1e9); filled = np.zeros((S, S), bool)
+        for t in tri:
+            a, b, c = SI[t]
+            pu = (np.array([u[a], u[b], u[c]])+R)/(2*R)*S; pv = (R-np.array([v[a], v[b], v[c]]))/(2*R)*S
+            x0 = int(max(0, np.floor(pu.min()))); x1 = int(min(S-1, np.ceil(pu.max()))); y0 = int(max(0, np.floor(pv.min()))); y1 = int(min(S-1, np.ceil(pv.max())))
+            if x1 < x0 or y1 < y0: continue
+            xs, ys = np.meshgrid(np.arange(x0, x1+1)+0.5, np.arange(y0, y1+1)+0.5)
+            d = (pu[1]-pu[0])*(pv[2]-pv[0])-(pu[2]-pu[0])*(pv[1]-pv[0])
+            if abs(d) < 1e-12: continue
+            l1 = ((xs-pu[0])*(pv[2]-pv[0])-(pu[2]-pu[0])*(ys-pv[0]))/d
+            l2 = ((pu[1]-pu[0])*(ys-pv[0])-(xs-pu[0])*(pv[1]-pv[0]))/d
+            l0 = 1-l1-l2; m = (l0 >= -1e-3) & (l1 >= -1e-3) & (l2 >= -1e-3)
+            if not m.any(): continue
+            zz = l0*Nn[a, 2]+l1*Nn[b, 2]+l2*Nn[c, 2]
+            yy = (ys[m]-0.5).astype(int); xx = (xs[m]-0.5).astype(int); up = zz[m] > zb[yy, xx]
+            if not up.any(): continue
+            yy = yy[up]; xx = xx[up]; L = np.c_[l0[m][up], l1[m][up], l2[m][up]]
+            img[yy, xx] = bilin(L[:, 0:1]*SUV[a]+L[:, 1:2]*SUV[b]+L[:, 2:3]*SUV[c]); zb[yy, xx] = zz[m][up]; filled[yy, xx] = True
+        _, (iy, ix) = distance_transform_edt(~filled, return_indices=True); img = img[iy, ix]
+        mx = img.max(2); mn = img.min(2); sat = (mx-mn)/(mx+1e-6)
+        dd = mx-mn+1e-6
+        hue = np.where(mx == img[..., 0], ((img[..., 1]-img[..., 2])/dd) % 6, np.where(mx == img[..., 1], (img[..., 2]-img[..., 0])/dd+2, (img[..., 0]-img[..., 1])/dd+4))/6
+        yy, xx = np.mgrid[0:S, 0:S]; eu = (xx+0.5)/S*2*R-R; evv = R-(yy+0.5)/S*2*R
+        central = (np.abs(eu) < 0.9) & (evv < 0.5) & (evv > -1.0)
+        sclera = central & (mx > 0.75) & (sat < 0.2)
+        sclera = binary_opening(sclera, iterations=1)
+        iris_c = central & (hue > 0.015) & (hue < 0.13) & (sat > 0.5) & (mx > 0.35)
+        if sclera.sum() < 200 or iris_c.sum() < 200:
+            print('STARLIGHT_LIA_EYE_BAKE skipped eye', sd); return False
+        # iris: find the pupil row (widest non-white run around the iris centroid) and its left/right
+        # edges against the white; the painted iris is a circle of that width
+        cy0, cx0 = np.argwhere(iris_c).mean(0); cx0 = int(round(cx0)); cy0 = int(round(cy0))
+        best = (0, cy0, cx0, cx0)
+        for y in range(max(0, cy0-60), min(S, cy0+60)):
+            if sclera[y, cx0]: continue
+            l = cx0
+            while l > 0 and not sclera[y, l-1]: l -= 1
+            r_ = cx0
+            while r_ < S-1 and not sclera[y, r_+1]: r_ += 1
+            touches = l > 0 and r_ < S-1 and sclera[y, l-1] and sclera[y, r_+1]
+            if touches and (r_-l) > best[0]: best = (r_-l, y, l, r_)
+        width, cy, lx, rx_ = best
+        if width < 20:
+            print('STARLIGHT_LIA_EYE_BAKE skipped eye', sd, '(iris edges not found)'); return False
+        cx = (lx+rx_)/2.0; r_out = width/2.0+1.0
+        # eye opening: white extent; lids fitted across the iris from the columns where white shows
+        cols = np.nonzero(sclera.any(0))[0]; xl, xr = int(cols.min()), int(cols.max())
+        top = np.full(S, np.nan); bot = np.full(S, np.nan)
+        for x in range(xl, xr+1):
+            if abs(x-cx) < r_out+2: continue
+            ys_ = np.nonzero(sclera[:, x])[0]
+            if len(ys_): top[x] = ys_.min(); bot[x] = ys_.max()
+        xsamp = np.arange(S).astype(float)
+        def fitcurve(arr):
+            ok = ~np.isnan(arr)
+            return np.polyval(np.polyfit(xsamp[ok], arr[ok], 2), xsamp)
+        topc = fitcurve(top); botc = fitcurve(bot)
+        # never let the fitted lid cut into white that is really there
+        for x in range(xl, xr+1):
+            ys_ = np.nonzero(sclera[:, x])[0]
+            if len(ys_): topc[x] = min(topc[x], ys_.min()); botc[x] = max(botc[x], ys_.max())
+        M = (yy >= topc[None, :]-0.5) & (yy <= botc[None, :]+0.5) & (xx >= xl) & (xx <= xr)
+        M = binary_fill_holes(M | sclera)
+        Ms = gaussian_filter(M.astype(np.float32), 1.0)
+        rr = np.sqrt((xx-cx)**2+(yy-cy)**2)
+        # irisless base: white of the eye (row-wise colour of the visible white) where the iris was
+        base = img.copy()
+        row_col = np.zeros((S, 3), np.float32); have = np.zeros(S, bool)
+        for y in range(S):
+            sx = np.nonzero(sclera[y])[0]
+            if len(sx) > 3: row_col[y] = np.median(img[y, sx], 0); have[y] = True
+        idx = np.arange(S)
+        for c in range(3): row_col[:, c] = np.interp(idx, idx[have], row_col[have, c])
+        # the white replaces the iris out to a little past its painted outline, blending softly
+        fw = np.clip((r_out+5.0-rr)/2.5, 0, 1)*M
+        base = base*(1-fw[..., None])+row_col[yy]*fw[..., None]
+        # iris layer: the painted iris where it shows, completed by its own radial pattern under the lids
+        vis = (rr < r_out+0.5) & M & (Ms > 0.75)
+        nb = int(r_out)+3; bins = np.clip(rr.astype(int), 0, nb-1)
+        prof = np.zeros((nb, 3), np.float32); last = np.array([0.05, 0.03, 0.02], np.float32)
+        for b in range(nb):
+            mm = vis & (bins == b)
+            if mm.sum() > 3: last = np.median(img[mm], 0)
+            prof[b] = last
+        iris = np.where(vis[..., None], img, prof[bins])
+        ia = np.clip(r_out+0.5-rr, 0, 1).astype(np.float32)
+        _, (jy, jx) = distance_transform_edt(ia <= 0.0, return_indices=True); iris = iris[jy, jx]
+        comp = base*(1-ia[..., None])+iris*ia[..., None]
+        err = float(np.abs(comp-img)[M & (Ms > 0.9)].mean())
+        X0 = sd*S
+        out[0:S, X0:X0+S, :3] = base; out[0:S, X0:X0+S, 3] = Ms
+        out[S:2*S, X0:X0+S, :3] = iris; out[S:2*S, X0:X0+S, 3] = ia
+        report.append({'eye': sd, 'iris_center': (round(cx/S*2*R-R, 3), round(R-cy/S*2*R, 3)), 'iris_r': round(r_out/S*2*R, 3),
+                       'open_x': (round(xl/S*2*R-R, 3), round(xr/S*2*R-R, 3)), 'rest_error': round(err, 4)})
+    Image.fromarray(np.clip(out*255+0.5, 0, 255).astype(np.uint8), 'RGBA').save(out_png)
+    print('STARLIGHT_LIA_EYE_BAKE', out_png, report)
+    return True
+
 def repair_uvs(P, N, UV, I, tex, source, eyes=None):
     # 3.22: mesh decimation leaves some triangles whose UVs straddle two islands of the atlas, so they
     # show a patch of the wrong texture (dark hair in the armpits and on the neck when the pose opens
     # them up). Each triangle is checked against the full-resolution model at the same spot; the
     # ones that disagree get their own corners with UVs taken from the full-resolution surface.
     from PIL import Image
-    S_P, _, S_UV, S_I, S_tex = load(source)
+    S_P, _, S_UV, S_I, S_tex = load_source(source)
     def img(t): return np.asarray(Image.open(io.BytesIO(t['base'][0])).convert('RGB')).astype(np.float32)/255.0
     def samp(im, uv):
         h, w = im.shape[:2]; return im[np.clip((uv[..., 1]*h).astype(int), 0, h-1), np.clip((uv[..., 0]*w).astype(int), 0, w-1)]
@@ -302,6 +444,7 @@ def main(src, rig, out, source=None):
     P, N, UV, I, tex = load(src)
     if source and 'base' in tex:
         zz = np.load(rig)
+        if 'eyes' in zz.files: bake_eyes(source, zz['eyes'], out.replace('.glb', '_eyes.png'))
         P, N, UV, I = repair_uvs(P, N, UV, I, tex, source, zz['eyes'] if 'eyes' in zz.files else None)
         tex = pad_texture(tex, source)
     # 3.22: triangles wound against their own vertex normals are culled as back faces and leave
@@ -395,28 +538,18 @@ def main(src, rig, out, source=None):
     if 'base' in tex and top_region.any(): tex = smooth_hem(tex, UV, I, np.nonzero(top_region[I].any(1))[0])
     colors = np.full((len(P), 4), 255, np.uint8); colors[top_region, 3] = 0
     uv2 = np.zeros((len(P), 2), np.float32)
-    # 3.20: eyelids. R = inside an eye opening (soft edge), G = height inside the eye (0 bottom, 1 top).
+    # 3.30: UV2 = signed eye coordinates (u, v + 8 * eye side); the shader derives the eyelids and the
+    # moving irises from them. Normalised like the full model so they line up with the baked eye panels.
     if 'eyes' in z:
-        Hh = hi[1]-lo[1]; Nn = np.c_[(P[:, 0]-(lo[0]+hi[0])/2)/Hh, (P[:, 1]-lo[1])/Hh, (P[:, 2]-(lo[2]+hi[2])/2)/Hh]
-        eye_r = np.full(len(P), -1.0); eye_g = np.zeros(len(P))
-        for row in z['eyes']:
-            ex, ey, ez, rx, ry = row[:5]; ry_low = row[8] if len(row) > 8 else ry
-            u = (Nn[:, 0]-ex)/rx; dy = Nn[:, 1]-ey; v = np.where(dy > 0, dy/ry, dy/ry_low)
-            r2 = u*u+v*v; front = Nn[:, 2] > ez-0.03
-            # 3.22: keep 1-r2 unclamped (the shader rebuilds the horizontal position from it).
-            inside = np.where(front, np.clip(1.0-r2, -1.0, 1.0), -1.0)
-            pick = inside > eye_r
-            eye_r[pick] = inside[pick]; eye_g[pick] = np.clip((v[pick]+1.0)/2.0, 0.0, 1.0)
-            # Lid colour = the real skin around this eye in the texture (above and to the sides).
-            lid = np.array([0.86, 0.6, 0.48])
-            if C is not None:
-                ring = front & (r2 > 1.25) & (r2 < 2.6) & (v > -0.3)
-                cmx = C.max(1); cs = (cmx-C.min(1))/(cmx+1e-9)
-                skin = ring & (cmx > 0.5) & (cs > 0.2) & (cs < 0.65)
-                if skin.sum() > 8: lid = np.median(C[skin], 0)
-            print('STARLIGHT_LIA_LID', np.round(lid, 3))
-        uv2[:, 0] = eye_r; uv2[:, 1] = eye_g
-        print('STARLIGHT_LIA_EYES', int((eye_r > 0.25).sum()), 'eyelid verts')
+        if source:
+            SPs = load_source(source)[0]; nlo, nhi = SPs.min(0), SPs.max(0)
+        else:
+            nlo, nhi = lo, hi
+        Hn = nhi[1]-nlo[1]
+        Nn = np.c_[(P[:, 0]-(nlo[0]+nhi[0])/2)/Hn, (P[:, 1]-nlo[1])/Hn, (P[:, 2]-(nlo[2]+nhi[2])/2)/Hn]
+        eu, ev_, eside, eok = eye_coords(Nn, z['eyes'])
+        uv2[:, 0] = np.clip(eu, -3, 3); uv2[:, 1] = np.clip(ev_, -3, 3)+8.0*eside
+        print('STARLIGHT_LIA_EYES', int(((eu**2+ev_**2) < 1.0).sum()), 'eye verts')
     print('STARLIGHT_LIA_TOP_MASK', int(top_mask.sum()), 'verts')
     print('STARLIGHT_LIA_TRANSFER verts', len(Q), 'tris', len(I), 'scale', round(s, 4), 'median_dist_mm', round(float(np.median(d[:, 0]))*1000, 2))
     blobs = []; views = []; accessors = []

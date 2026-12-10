@@ -38,6 +38,17 @@ var last_gesture=""
 var sway=0.16
 var room_root: Node3D
 var lia_materials=[]
+# 3.30: moving eyes. The irises follow where the head turns (a little further, as eyes lead), make small
+# saccades, look at the hand when she checks her nails, and the upper lids follow a downward look.
+static var EYE_TEX: Texture2D = null
+var lia_skel: Skeleton3D = null
+var head_bone=-1
+var chest_bone=-1
+var gaze=Vector2.ZERO
+var gaze_jitter=Vector2.ZERO
+var next_saccade=0.0
+var gaze_override=null
+var blink_value=0.0
 var outfit_tween: Tween
 var cam_pos=Vector3(0,1.49,5.45)
 var cam_look=Vector3(0,1.31,0)
@@ -281,6 +292,10 @@ func build_avatar():
                 if src.normal_enabled and src.normal_texture!=null:
                     sm.set_shader_parameter("normal_tex",src.normal_texture)
                     sm.set_shader_parameter("use_normal",true)
+                var et=lia_eye_texture()
+                if et!=null:
+                    sm.set_shader_parameter("eye_tex",et)
+                    sm.set_shader_parameter("eye_layer",1.0)
                 mi.material_override=sm
                 lia_materials.append(sm)
         set_outfit(index,false)
@@ -335,7 +350,10 @@ func build_avatar():
                 ap.play(base_idle)
                 base_since=elapsed
                 next_gesture_at=elapsed+randf_range(2.0,3.2)
-                for sk in model.find_children("*","Skeleton3D",true,false):rig_bones=maxi(rig_bones,sk.get_bone_count())
+                for sk in model.find_children("*","Skeleton3D",true,false):
+                    rig_bones=maxi(rig_bones,sk.get_bone_count())
+                    if sk.find_bone("Head")>=0:
+                        lia_skel=sk; head_bone=sk.find_bone("Head"); chest_bone=sk.find_bone("Spine02")
                 idle_track_count=ap.get_animation("idle").get_track_count()
                 idle_playing=true
                 return
@@ -396,7 +414,49 @@ func update_blink(delta: float):
     set_blink(v)
 
 func set_blink(v: float):
-    for sm in lia_materials:sm.set_shader_parameter("blink",v)
+    blink_value=v
+
+# The eye panels need mipmaps (the eyes are small on screen); the imported PNG has none.
+func lia_eye_texture() -> Texture2D:
+    if EYE_TEX!=null:return EYE_TEX
+    var path="res://art/characters/lia3d_eyes.png"
+    if not ResourceLoader.exists(path):return null
+    var t=load(path) as Texture2D
+    if t==null:return null
+    var img=t.get_image()
+    if img==null:return t
+    if img.is_compressed():img.decompress()
+    img.generate_mipmaps()
+    EYE_TEX=ImageTexture.create_from_image(img)
+    return EYE_TEX
+
+func update_gaze(delta: float):
+    var target=Vector2.ZERO
+    if lia_skel!=null and head_bone>=0 and chest_bone>=0:
+        var dh=lia_skel.get_bone_global_pose(head_bone).basis*lia_skel.get_bone_global_rest(head_bone).basis.inverse()
+        var dc=lia_skel.get_bone_global_pose(chest_bone).basis*lia_skel.get_bone_global_rest(chest_bone).basis.inverse()
+        var f=(dc.inverse()*dh)*Vector3(0,0,1)
+        var yaw=atan2(f.x,f.z); var pitch=asin(clampf(f.y,-1.0,1.0))
+        target=Vector2(clampf(yaw/deg_to_rad(26.0),-1.0,1.0)*0.2,clampf(pitch/deg_to_rad(20.0),-1.0,1.0)*0.16)
+    var clip=anim_player.current_animation if anim_player!=null else ""
+    var hold=0.0
+    if clip=="nails":
+        var t=anim_player.current_animation_position
+        hold=smoothstep(0.55,1.0,t)*(1.0-smoothstep(3.0,3.5,t))
+        target+=Vector2(-0.1,-0.12)*hold
+    if elapsed>=next_saccade:
+        next_saccade=elapsed+randf_range(0.7,2.6)
+        gaze_jitter=Vector2.ZERO if randf()<0.4 else Vector2(randf_range(-0.07,0.07),randf_range(-0.035,0.03))
+    target+=gaze_jitter*(1.0-hold*0.7)
+    target=Vector2(clampf(target.x,-0.24,0.24),clampf(target.y,-0.24,0.14))
+    if gaze_override!=null:target=gaze_override
+    gaze=gaze.lerp(target,1.0-exp(-delta*20.0))
+    # the upper lid follows a downward look (below 0.4 the lid is still above the opening)
+    var down=clampf(-gaze.y/0.2,0.0,1.0)
+    var lid=0.0 if down<0.05 else 0.38+0.08*down
+    for sm in lia_materials:
+        sm.set_shader_parameter("gaze",gaze)
+        sm.set_shader_parameter("blink",maxf(blink_value,lid))
 
 func set_actor(name: String):
     if name==actor:return
@@ -485,7 +545,9 @@ func _process(delta: float):
         camera.position=cam_pos
         camera.fov=cam_fov
         camera.look_at(cam_look)
-    if not lia_materials.is_empty():update_blink(delta)
+    if not lia_materials.is_empty():
+        update_blink(delta)
+        update_gaze(delta)
     if anim_player!=null and anim_player.current_animation==base_idle:
         var want_calm=showcase and anim_player.has_animation("calm")
         if want_calm!=(base_idle=="calm"):

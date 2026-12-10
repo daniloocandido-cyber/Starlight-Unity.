@@ -141,6 +141,29 @@ def arm_hinge(Rl,side,u,f,wrist=0.0):
     kf=J.index(g.idx[side+'_Forearm']); out[kf]=qmul(axang(hl,ang),BR[g.idx[side+'_Forearm']])
     kh=J.index(g.idx[side+'_Hand']); out[kh]=qmul(axang([1,0,0],wrist),BR[g.idx[side+'_Hand']]) if wrist else BR[g.idx[side+'_Hand']].copy()
     return out
+# 3.30: hand orientation in world space. Finger axis and palm normal of each hand bone, measured on the
+# mesh (bone space); the twist part relative to the forearm is shared with the forearm twist bones so
+# the wrist never wrings like a candy wrapper.
+HAND_AXES={'R':(np.array([0.062,0.946,-0.319]),np.array([-0.998,0.068,0.006])),
+           'L':(np.array([-0.212,0.93,-0.3]),np.array([0.977,0.195,-0.084]))}
+def frame_of(a,b):
+    a=unit(a); b=unit(b-np.dot(b,a)*a); return np.stack([a,b,np.cross(a,b)],1)
+def hand_world(Rl,side,fingers,palm):
+    fl,nl=HAND_AXES[side]
+    Rd=frame_of(fingers,palm)@frame_of(fl,nl).T                 # desired world rotation of the hand
+    kh=J.index(g.idx[side+'_Hand']); Rf=wrot3(Rl,side+'_Forearm')
+    Lh=Rf.T@Rd                                                   # hand local (forearm space)
+    L0=q2m(BR[g.idx[side+'_Hand']])
+    D=Lh@L0.T                                                    # change from the bind wrist, forearm space
+    q=m2q(D); ax=np.array([0.0,1.0,0.0])                         # forearm bones run along +y
+    tw=np.array([0.0,q[1],0.0,q[3]]); tw/=np.linalg.norm(tw)
+    ang=2*np.degrees(np.arctan2(tw[1],tw[3]))
+    out=Rl.copy(); out[kh]=m2q(Lh)
+    for nm,share in ((side+'_ForearmTwist01',1/3),(side+'_ForearmTwist02',1/3)):
+        j=g.idx[nm]; k=J.index(j); p_=g.parent[j]
+        axl=ax if p_==g.idx[side+'_Forearm'] else q2m(BR[p_]).T@ax
+        out[k]=qmul(axang(axl,ang*share),BR[j])
+    return out
 def pose(base,spec):
     Rl=base.copy()
     for item in spec:
@@ -156,6 +179,9 @@ def pose(base,spec):
             Rl=clavicle_follow(Rl,side,u)
             u,f=ik_arm(Rl,side,tgt,pole_)
             Rl=arm_hinge(Rl,side,u,f,wr)
+        elif kind=='hand':   # ('hand', side, finger_dir_world, palm_normal_world)
+            _,side,fw,nw=item
+            Rl=hand_world(Rl,side,fw,nw)
         elif kind=='w':      # ('w', bone, axis, degrees) world-axis rotation of a bone (children follow)
             _,bone,axis,deg=item
             Rl=wrot(Rl,bone,axis,deg)
@@ -272,12 +298,19 @@ calm=calm_gesture([(0,[]),(1.6,lk(14,-2)),(3.2,lk(14,-2)),(4.4,[('w','Head',Z,-6
 clips['calm']=(calm,keep_T(calm))
 # look at the nails: right hand comes up in front of the chest, back of the hand to her face,
 # head bends down to it, then the hand turns once, and back
-def nails_clip(roll):
-    NA=('ik','R','Spine02',(-0.045,0.075,0.235),(-0.8,-1.0,-0.2),roll)
-    NB=('ik','R','Spine02',(-0.045,0.085,0.235),(-0.8,-1.0,-0.2),roll+35.0)
-    lookd=lambda a,b:[('w','Head',X,a),('w','NeckTwist02',X,a*0.5),('w','Head',Y,b),('w','NeckTwist02',Y,b*0.6)]
-    return calm_gesture([(0,[]),(0.75,[NA]+lookd(11,-10)),(1.7,[NB]+lookd(12,-11)),(2.5,[NA]+lookd(11,-9)),(3.2,[])],3.2)
-_c=nails_clip(-90.0); clips['nails']=(_c,keep_T(_c))     # hand out, back of the hand up to her eyes
+def headlook(yaw,pitch):
+    return [('w','NeckTwist02',Y,yaw*0.4),('w','Head',Y,yaw*0.6),('w','NeckTwist02',X,pitch*0.35),('w','Head',X,pitch*0.65)]
+def nails_variant(off,fing,palm,fing2,palm2,yaw,pitch,mid_f,mid_n):
+    pole=(-0.5,-1.0,-0.15)
+    MID=[('ik','R','Spine02',(off[0]+0.01,off[1]-0.09,off[2]-0.02),pole,0.0),('hand','R',mid_f,mid_n)]+headlook(yaw*0.4,pitch*0.4)
+    A=[('ik','R','Spine02',off,pole,0.0),('hand','R',fing,palm)]+headlook(yaw,pitch)
+    B=[('ik','R','Spine02',(off[0],off[1]+0.008,off[2]),pole,0.0),('hand','R',fing2,palm2)]+headlook(yaw*1.1,pitch*1.1)
+    return calm_gesture([(0,[]),(0.45,MID),(1.0,A),(1.9,B),(2.8,A),(3.35,MID),(3.9,[])],3.9)
+# she raises her right hand at chest height, the back of the hand (the nails) turned out, fingers up and a
+# little outward, and admires it; a small turn of the hand, then it goes down (eyes follow it: wardrobe.gd)
+NV={'nails':((-0.08,0.07,0.13),(-0.8,0.55,-0.1),(-0.05,-0.12,-0.99),(-0.65,0.75,-0.1),(0.1,-0.15,-0.98),-16.0,12.0,(-0.35,0.4,0.85),(0.05,-0.85,-0.5))}
+for nm,args in NV.items():
+    _c=nails_variant(*args); clips[nm]=(_c,keep_T(_c))
 glance=calm_gesture([(0,[]),(0.5,lk(-24,-3)),(1.4,lk(-24,-3)),(1.9,[('w','Head',Z,5.0)]),(2.5,[])],2.5)
 clips['glance']=(glance,keep_T(glance))
 idleR=_saved

@@ -1358,6 +1358,12 @@ func run_live_test():
             await get_tree().process_frame
             await _snap("8_blink_"+str(v))
         stage.set_blink(0.0)
+        # 3.30: moving eyes (centre, her right, her left, down).
+        for gz in [["c",Vector2.ZERO],["r",Vector2(-0.22,0.0)],["l",Vector2(0.22,0.0)],["d",Vector2(-0.08,-0.2)]]:
+            stage.gaze_override=gz[1]
+            for k in range(20):await get_tree().process_frame
+            await _snap("8_gaze_"+gz[0])
+        stage.gaze_override=null
         # Upper-body framing to check elbows and shoulders in the authored gestures.
         stage.frame(r.size,0.05,1.75,0.5,30.0,true)
         stage.showcase=false
@@ -1385,6 +1391,11 @@ func run_live_test():
         stage.play_action("nails",0.0)
         await get_tree().create_timer(1.3).timeout
         await _snap("12_nails")
+        stage.frame(r.size,0.094,0.851,0.56,30.0,true)
+        stage.play_action("nails",0.0)
+        await get_tree().create_timer(1.2).timeout
+        await _snap("12w_nails")
+        stage.frame(r.size,0.05,1.75,0.5,30.0,true)
         await get_tree().create_timer(2.6).timeout
     await get_tree().create_timer(1.8).timeout
     print("STARLIGHT_LIVE_PASS stage=",stage.actor," anim=",stage.anim_player.current_animation if stage.anim_player else "none"," coins=",core.coins())
