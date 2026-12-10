@@ -248,6 +248,39 @@ def twirl_post(R):
     return out
 tw=gesture([(0,[]),(0.32,ARMS),(1.9,ARMS),(2.35,[])],2.35,0.45,twirl_post)
 clips['twirl']=(tw,keep_T(tw))
+# 3.29: home screen. She stands still (the idle's motion kept at 22%, a slow breath), only the
+# head and face live: glances, a head tilt, and looking at her nails.
+def qmean(Q):
+    A=Q.copy()
+    for i in range(1,len(A)):
+        if np.dot(A[i],A[0])<0: A[i]=-A[i]
+    m=A.mean(0); return m/np.linalg.norm(m)
+_mean=np.array([qmean(idleR[:,k]) for k in range(len(J))])
+calmR=np.array([[slerp(_mean[k],idleR[f,k],0.22) for k in range(len(J))] for f in range(len(idleR))])
+def breath(R):
+    out=R.copy()
+    for f in range(len(R)):
+        b=np.sin(2*np.pi*f/FPS/4.0)
+        out[f]=wrot(out[f],'Spine02',X,0.9*b); out[f]=wrot(out[f],'Spine01',X,0.5*b)
+    return out
+_saved=idleR; idleR=calmR
+def calm_gesture(keys,dur,loop=False):
+    R=gesture(keys,dur,0.0 if loop else 0.6)
+    if loop: R=R[:int(round(dur*FPS))]
+    return breath(R)
+calm=calm_gesture([(0,[]),(1.6,lk(14,-2)),(3.2,lk(14,-2)),(4.4,[('w','Head',Z,-6.0)]),(5.8,[('w','Head',Z,-6.0)]),(7.2,lk(-11,1.5)),(8.6,lk(-11,1.5)),(10.0,[])],10.0,True)
+clips['calm']=(calm,keep_T(calm))
+# look at the nails: right hand comes up in front of the chest, back of the hand to her face,
+# head bends down to it, then the hand turns once, and back
+def nails_clip(roll):
+    NA=('ik','R','Spine02',(-0.045,0.075,0.235),(-0.8,-1.0,-0.2),roll)
+    NB=('ik','R','Spine02',(-0.045,0.085,0.235),(-0.8,-1.0,-0.2),roll+35.0)
+    lookd=lambda a,b:[('w','Head',X,a),('w','NeckTwist02',X,a*0.5),('w','Head',Y,b),('w','NeckTwist02',Y,b*0.6)]
+    return calm_gesture([(0,[]),(0.75,[NA]+lookd(11,-10)),(1.7,[NB]+lookd(12,-11)),(2.5,[NA]+lookd(11,-9)),(3.2,[])],3.2)
+_c=nails_clip(-90.0); clips['nails']=(_c,keep_T(_c))     # hand out, back of the hand up to her eyes
+glance=calm_gesture([(0,[]),(0.5,lk(-24,-3)),(1.4,lk(-24,-3)),(1.9,[('w','Head',Z,5.0)]),(2.5,[])],2.5)
+clips['glance']=(glance,keep_T(glance))
+idleR=_saved
 # Root spin stored separately as a world yaw curve (applied by the writer to the Root's parent-space rotation)
 spin=np.zeros(len(tw))
 np.savez_compressed('/home/claude/anim/lia_clips.npz',joints=np.array([g.names[j] for j in J]),parents=np.array([J.index(g.parent[j]) if g.parent[j] in J else -1 for j in J]),

@@ -1,4 +1,4 @@
-name: Starlight Studio 3.28 - Clean garment edges
+name: Starlight Studio 3.29 - Calm home pose
 on:
   push:
     branches: [claude/starlight-3.10, claude/starlight-3.11, claude/starlight-3.12, claude/starlight-3.13, claude/starlight-3.14, claude/starlight-3.15, claude/starlight-3.16, claude/starlight-3.17, claude/starlight-3.18, claude/starlight-3.19, claude/starlight-3.20, claude/starlight-3.21]
@@ -233,8 +233,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.28.apk" 2>&1 | tee out/export.log
-          APK=out/Starlight-Studio-v3.28.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.29.apk" 2>&1 | tee out/export.log
+          APK=out/Starlight-Studio-v3.29.apk
           {
             set -x
             test -s "$APK"
@@ -250,14 +250,14 @@ jobs:
           cat out/export-checks.log
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.28-APK
-          path: out/Starlight-Studio-v3.28.apk
+          name: Starlight-Studio-3.29-APK
+          path: out/Starlight-Studio-v3.29.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.28-QA
+          name: Starlight-Studio-3.29-QA
           path: |
             out/*.log
             out/cartoon-cast-report.json
@@ -270,11 +270,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.28-build-${{ github.run_number }}"
+          TAG="v3.29-build-${{ github.run_number }}"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Starlight Studio 3.28 (build ${{ github.run_number }})" \
-            --notes "3.28: gola, cavas da regata e cós da calça com borda lisa (sem serrilhado nem fiapos), sem pontinhos brancos/escuros nas emendas da textura, e o comemorar sem as pernas tortas (quadril e inclinação do tronco suavizados). Instala por cima sem desinstalar." \
-            out/Starlight-Studio-v3.28.apk
+            --title "Starlight Studio 3.29 (build ${{ github.run_number }})" \
+            --notes "3.29: na tela de início a Lia fica parada, só respirando; quem se mexe é o rosto e a cabeça: olha para os lados, inclina a cabeça, sorri, pisca e de vez em quando estende a mão para olhar as unhas. Ao tocar nela na tela de início ela reage só com o rosto ou olhando as unhas. Os gestos grandes continuam na história. Instala por cima sem desinstalar." \
+            out/Starlight-Studio-v3.29.apk
       - name: Push QA screenshots and logs to the qa-captures branch
         if: always()
         shell: bash

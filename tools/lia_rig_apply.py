@@ -194,10 +194,11 @@ def hair_weights(H, jp, names, nj, eyes=None):
         W[on, names.index(sd+'_Clavicle')] = (low*side)[on]
     return W
 
-FACE_CLIPS = ('idle', 'idle2', 'clap', 'cheer', 'wave', 'twirl', 'pose', 'look', 'hair')
+FACE_CLIPS = ('idle', 'idle2', 'calm', 'nails', 'glance', 'clap', 'cheer', 'wave', 'twirl', 'pose', 'look', 'hair')
 # 3.26: expressions per clip: (smile, brows up, mouth open) at the peak of the gesture.
 FACE_PEAK = {'clap': (1.0, 0.5, 0.6), 'cheer': (1.0, 0.9, 1.0), 'wave': (0.95, 0.6, 0.35), 'twirl': (1.0, 0.5, 0.7),
-             'pose': (0.8, 0.25, 0.0), 'look': (0.45, 0.85, 0.15), 'hair': (0.75, 0.35, 0.1)}
+             'pose': (0.8, 0.25, 0.0), 'look': (0.45, 0.85, 0.15), 'hair': (0.75, 0.35, 0.1),
+             'nails': (0.7, 0.3, 0.0), 'glance': (0.6, 0.55, 0.0)}
 
 def shade_nostrils(tex, P, UV, I, z, lo, hi):
     """3.26: the generator painted the inside of the nostrils blood red; seen from below (chin up)
@@ -282,7 +283,7 @@ def add_face_rig(z, acc, P, Q, C, lo, hi, S):
             'Brow_R': np.array([0.0, 0.0030, 0.0003]), 'Brow_L': np.array([0.0, 0.0030, 0.0003]), 'Jaw': np.array([0.0, -0.0026, -0.0004])}
     for clip in FACE_CLIPS:
         Rc = z[clip+'_R']; Tc = z[clip+'_T']; n = len(Rc); t = np.arange(n)/30.0; dur = t[-1] if n > 1 else 1.0
-        if clip in ('idle', 'idle2'):
+        if clip in ('idle', 'idle2', 'calm'):
             ph = 2*np.pi*t/max(dur, 1e-6)
             smile = 0.38+0.10*np.sin(ph); brow = 0.10*np.clip(np.sin(2*ph+1.0), 0, 1)**4; jaw = 0.0*t
         else:
@@ -453,7 +454,7 @@ def main(src, rig, out, source=None):
         if key == 'base': material['pbrMetallicRoughness']['baseColorTexture'] = {'index': len(textures)-1}
         else: material['normalTexture'] = {'index': len(textures)-1}
     anims = []
-    for clip in ('idle', 'idle2', 'clap', 'cheer', 'wave', 'twirl', 'pose', 'look', 'hair'):
+    for clip in FACE_CLIPS:
         R = z[clip+'_R'].astype(np.float32); T = z[clip+'_T'].astype(np.float32)
         times = (np.arange(len(R))/30.0).astype(np.float32)
         a_t = addacc(times, 5126, 'SCALAR', None, True)

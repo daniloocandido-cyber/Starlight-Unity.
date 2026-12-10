@@ -1381,6 +1381,11 @@ func run_live_test():
             await get_tree().create_timer(0.9).timeout
             await _snap("11_face_"+clip)
             await get_tree().create_timer(2.6).timeout
+        stage.frame(r.size,0.05,1.75,0.5,30.0,true)
+        stage.play_action("nails",0.0)
+        await get_tree().create_timer(1.3).timeout
+        await _snap("12_nails")
+        await get_tree().create_timer(2.6).timeout
     await get_tree().create_timer(1.8).timeout
     print("STARLIGHT_LIVE_PASS stage=",stage.actor," anim=",stage.anim_player.current_animation if stage.anim_player else "none"," coins=",core.coins())
     get_tree().quit(0)
@@ -1478,7 +1483,7 @@ func run_qa():
             assert(active_hero_view.idle_playing)
             first_stage=stage
             if active_hero_view.anim_player!=null:
-                for clip in ["idle","idle2","wave","twirl","pose","look","hair","clap","cheer"]:
+                for clip in ["idle","idle2","calm","nails","glance","wave","twirl","pose","look","hair","clap","cheer"]:
                     assert(active_hero_view.anim_player.has_animation(clip),"Missing Lia clip "+clip)
                 print("STARLIGHT_LIA_CLIPS ",active_hero_view.anim_player.get_animation_list())
                 assert(not active_hero_view.lia_materials.is_empty())

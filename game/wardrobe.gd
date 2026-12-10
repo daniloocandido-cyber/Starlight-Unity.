@@ -25,6 +25,9 @@ static var MODEL_CACHE={}
 const LIA_SHADER=preload("res://lia.gdshader")
 const OUTFIT_TOPS=[Color("#f06a92"),Color("#1f9e7a"),Color("#b3123d")]
 const GESTURES=["wave","pose","twirl","look","cheer","hair","clap"]
+# 3.29: on the home screen she stands still; only the head and face move.
+const CALM_GESTURES=["nails","glance"]
+const LOOPS=["idle","idle2","calm"]
 var static_model: Node3D
 var anim_player: AnimationPlayer
 var showcase=false
@@ -325,7 +328,7 @@ func build_avatar():
             var ap=node as AnimationPlayer
             if ap.has_animation("idle"):
                 anim_player=ap
-                for loop_name in ["idle","idle2"]:
+                for loop_name in LOOPS:
                     if ap.has_animation(loop_name):ap.get_animation(loop_name).loop_mode=Animation.LOOP_LINEAR
                 ap.animation_finished.connect(_on_clip_finished)
                 base_idle="idle"
@@ -363,7 +366,7 @@ func play_action(clip: String, blend=0.35) -> bool:
 func react() -> String:
     if anim_player==null:return ""
     var options=[]
-    for g in GESTURES:
+    for g in (CALM_GESTURES if showcase else GESTURES):
         if g!=last_gesture and anim_player.has_animation(g):options.append(g)
     if options.is_empty():return ""
     var g=options[randi()%options.size()]
@@ -371,11 +374,11 @@ func react() -> String:
     return g
 
 func _on_clip_finished(clip):
-    if anim_player==null or clip in ["idle","idle2"]:return
+    if anim_player==null or clip in LOOPS:return
     # Back to the natural mocap idle (weight shift, breathing, head) between gestures.
     anim_player.play(base_idle,0.45)
     base_since=elapsed
-    next_gesture_at=elapsed+randf_range(3.6,6.4)
+    next_gesture_at=elapsed+(randf_range(6.0,10.0) if showcase else randf_range(3.6,6.4))
 
 # Natural blinking: quick close, short hold, slower open; every 2-5 s, sometimes twice.
 func update_blink(delta: float):
@@ -484,14 +487,20 @@ func _process(delta: float):
         camera.look_at(cam_look)
     if not lia_materials.is_empty():update_blink(delta)
     if anim_player!=null and anim_player.current_animation==base_idle:
-        if showcase and elapsed>=next_gesture_at:
-            # Home screen: natural idle, then a gesture every few seconds so she never looks frozen.
+        var want_calm=showcase and anim_player.has_animation("calm")
+        if want_calm!=(base_idle=="calm"):
+            base_idle="calm" if want_calm else "idle"
+            anim_player.play(base_idle,0.8)
+            base_since=elapsed
+            next_gesture_at=elapsed+randf_range(4.0,6.0)
+        elif showcase and elapsed>=next_gesture_at:
+            # Home screen: she stands still; now and then she glances away or looks at her nails.
             var options=[]
-            for g in GESTURES:
+            for g in CALM_GESTURES:
                 if g!=last_gesture and anim_player.has_animation(g):options.append(g)
-            if not options.is_empty():play_action(options[randi()%options.size()],0.45)
+            if not options.is_empty():play_action(options[randi()%options.size()],0.6)
             next_gesture_at=elapsed+30.0
-        elif elapsed-base_since>7.5 and anim_player.has_animation("idle2"):
+        elif not showcase and elapsed-base_since>7.5 and anim_player.has_animation("idle2"):
             base_idle="idle2" if base_idle=="idle" else "idle"
             anim_player.play(base_idle,0.9)
             base_since=elapsed
