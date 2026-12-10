@@ -116,11 +116,12 @@ jobs:
           set -euo pipefail
           pip install --quiet scipy==1.15.3
           mkdir -p game/art/characters
-          python tools/lia_rig_apply.py /tmp/lia_opt.glb tools/cast/lia_rig.npz game/art/characters/lia3d.glb | tee out/lia-rig.log
+          python tools/lia_rig_apply.py /tmp/lia_opt.glb tools/cast/lia_rig.npz game/art/characters/lia3d.glb tools/cast/hunyuan/lia.glb | tee out/lia-rig.log
           grep -q STARLIGHT_LIA_RIG_PASS out/lia-rig.log
           grep -q STARLIGHT_LIA_EYES out/lia-rig.log
           grep -q STARLIGHT_LIA_HAIR out/lia-rig.log
           grep -q STARLIGHT_LIA_FLIPPED out/lia-rig.log
+          grep -q STARLIGHT_LIA_UV_REPAIR out/lia-rig.log
           grep -q STARLIGHT_LIA_WEIGHT_SMOOTH out/lia-rig.log
           printf '%s\n' 'Lia, Bianca and Helena: generated with Tencent Hunyuan3D.' 'Lia skeleton, Clap and Cheer clips: Tencent Miora auto-rigging; idle retargeted from Miora; wave and twirl authored in tools.' > game/art/characters/cast_LICENSE.txt
           python - <<'PY'
@@ -254,13 +255,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Lia-Mesh
-          path: /tmp/lia_opt.glb
-          if-no-files-found: warn
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
           name: Starlight-Studio-3.22-QA
           path: |
             out/*.log
@@ -293,6 +287,7 @@ jobs:
           mkdir -p /tmp/qa/icons /tmp/qa/raw
           cp game/art/*.png /tmp/qa/icons/ 2>/dev/null || true
           cp /tmp/starlight-renders/*.png /tmp/qa/raw/ 2>/dev/null || true
+          cp /tmp/lia_opt.glb /tmp/qa/ 2>/dev/null || true
           echo "run ${{ github.run_id }} sha $GITHUB_SHA job ${{ job.status }}" > /tmp/qa/RUN.txt
           cd /tmp/qa
           git init -q -b qa-captures

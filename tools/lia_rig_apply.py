@@ -72,8 +72,59 @@ def smooth_weights(acc, I, Q, z, iters=14, alpha=0.6):
     print('STARLIGHT_LIA_WEIGHT_SMOOTH', int((mask > 0).sum()), 'welded verts relaxed')
     return W[wid]
 
-def main(src, rig, out):
+def repair_uvs(P, N, UV, I, tex, source, eyes=None):
+    # 3.22: mesh decimation leaves some triangles whose UVs straddle two islands of the atlas, so they
+    # show a patch of the wrong texture (dark hair in the armpits and on the neck when the pose opens
+    # them up). Each triangle is checked against the full-resolution model at the same spot; the
+    # ones that disagree get their own corners with UVs taken from the full-resolution surface.
+    from PIL import Image
+    S_P, _, S_UV, S_I, S_tex = load(source)
+    def img(t): return np.asarray(Image.open(io.BytesIO(t['base'][0])).convert('RGB')).astype(np.float32)/255.0
+    def samp(im, uv):
+        h, w = im.shape[:2]; return im[np.clip((uv[..., 1]*h).astype(int), 0, h-1), np.clip((uv[..., 0]*w).astype(int), 0, w-1)]
+    def norm(X, ref):
+        lo, hi = ref.min(0), ref.max(0); return (X-lo)/(hi[1]-lo[1])
+    simg = img(S_tex); dimg = img(tex)
+    s_uv = S_UV[S_I].mean(1); s_col = samp(simg, s_uv)
+    tree = cKDTree(norm(S_P[S_I].mean(1), S_P)); DP = norm(P, P)
+    bary = np.array([[1/3, 1/3, 1/3], [0.6, 0.2, 0.2], [0.2, 0.6, 0.2], [0.2, 0.2, 0.6]])
+    def check(Itri, UVtri):
+        pts = np.einsum('sk,tkc->tsc', bary, DP[Itri]).reshape(-1, 3)
+        _, nn = tree.query(pts, k=3)
+        ref = s_col[nn].mean(1).reshape(len(Itri), 4, 3)
+        own = samp(dimg, np.einsum('sk,tkc->tsc', bary, UVtri))
+        return (np.linalg.norm(own-ref, axis=2) > 0.25).sum(1) >= 3
+    flag = check(I, UV[I])
+    if eyes is not None:
+        # The painted eyes are fine detail that both meshes place slightly differently: leave them alone.
+        lo, hi = P.min(0), P.max(0); Hh = hi[1]-lo[1]; c = P[I].mean(1)
+        Nn = np.c_[(c[:, 0]-(lo[0]+hi[0])/2)/Hh, (c[:, 1]-lo[1])/Hh, (c[:, 2]-(lo[2]+hi[2])/2)/Hh]
+        for row in eyes:
+            r2 = ((Nn[:, 0]-row[0])/row[3])**2+((Nn[:, 1]-row[1])/row[4])**2
+            flag &= ~((r2 < 4.0) & (Nn[:, 2] > row[2]-0.04))
+    bad = np.nonzero(flag)[0]
+    if len(bad) == 0:
+        print('STARLIGHT_LIA_UV_REPAIR 0 triangles'); return P, N, UV, I
+    # New corners: UV of the nearest full-resolution triangle to each corner (pulled 30% inside).
+    corners = P[I[bad]]; cen = corners.mean(1, keepdims=True); inner = corners*0.7+cen*0.3
+    _, cn = tree.query(norm(inner.reshape(-1, 3), P), k=1)
+    new_uv = s_uv[cn].reshape(-1, 3, 2)
+    still = check(I[bad], new_uv)
+    # Where the corners still land in different islands, paint the triangle with the texel at its centre.
+    _, mn = tree.query(norm(cen[:, 0], P), k=1)
+    new_uv[still] = s_uv[mn[still]][:, None, :]
+    base = len(P); k = len(bad)
+    P = np.concatenate([P, corners.reshape(-1, 3)]); N = np.concatenate([N, N[I[bad]].reshape(-1, 3)])
+    UV = np.concatenate([UV, new_uv.reshape(-1, 2)])
+    I = I.copy(); I[bad] = base+np.arange(3*k).reshape(k, 3)
+    print('STARLIGHT_LIA_UV_REPAIR', k, 'triangles re-mapped,', int(still.sum()), 'painted flat')
+    return P, N, UV, I
+
+def main(src, rig, out, source=None):
     P, N, UV, I, tex = load(src)
+    if source and 'base' in tex:
+        zz = np.load(rig)
+        P, N, UV, I = repair_uvs(P, N, UV, I, tex, source, zz['eyes'] if 'eyes' in zz.files else None)
     # 3.22: triangles wound against their own vertex normals are culled as back faces and leave
     # pin holes (the wall shows through the skin). Turn them to face outwards like their neighbours.
     fn = np.cross(P[I[:, 1]]-P[I[:, 0]], P[I[:, 2]]-P[I[:, 0]])
@@ -252,4 +303,4 @@ def main(src, rig, out):
     print('STARLIGHT_LIA_RIG_PASS', out, round(len(data)/1e6, 1), 'MB clips', [a['name'] for a in anims])
 
 if __name__ == '__main__':
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])
