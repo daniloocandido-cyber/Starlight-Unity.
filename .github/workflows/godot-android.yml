@@ -1,4 +1,4 @@
-name: Starlight Studio 3.30 - Living eyes
+name: Starlight Studio 3.31 - Natural hands
 on:
   push:
     branches: [claude/starlight-3.10, claude/starlight-3.11, claude/starlight-3.12, claude/starlight-3.13, claude/starlight-3.14, claude/starlight-3.15, claude/starlight-3.16, claude/starlight-3.17, claude/starlight-3.18, claude/starlight-3.19, claude/starlight-3.20, claude/starlight-3.21]
@@ -126,6 +126,9 @@ jobs:
           grep -q STARLIGHT_LIA_FACE out/lia-rig.log
           grep -q STARLIGHT_LIA_EYE_BAKE out/lia-rig.log
           grep -q STARLIGHT_LIA_WEIGHT_SMOOTH out/lia-rig.log
+          grep -q "STARLIGHT_LIA_FINGERS R fingers" out/lia-rig.log
+          grep -q "STARLIGHT_LIA_FINGERS L fingers" out/lia-rig.log
+          grep -q "STARLIGHT_LIA_THUMB R verts" out/lia-rig.log
           printf '%s\n' 'Lia, Bianca and Helena: generated with Tencent Hunyuan3D.' 'Lia skeleton, Clap and Cheer clips: Tencent Miora auto-rigging; idle retargeted from Miora; wave and twirl authored in tools.' > game/art/characters/cast_LICENSE.txt
           python - <<'PY'
           from PIL import Image, ImageDraw
@@ -234,8 +237,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.30.apk" 2>&1 | tee out/export.log
-          APK=out/Starlight-Studio-v3.30.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.31.apk" 2>&1 | tee out/export.log
+          APK=out/Starlight-Studio-v3.31.apk
           {
             set -x
             test -s "$APK"
@@ -251,14 +254,14 @@ jobs:
           cat out/export-checks.log
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.30-APK
-          path: out/Starlight-Studio-v3.30.apk
+          name: Starlight-Studio-3.31-APK
+          path: out/Starlight-Studio-v3.31.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.30-QA
+          name: Starlight-Studio-3.31-QA
           path: |
             out/*.log
             out/cartoon-cast-report.json
@@ -271,11 +274,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.30-build-${{ github.run_number }}"
+          TAG="v3.31-build-${{ github.run_number }}"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Starlight Studio 3.30 (build ${{ github.run_number }})" \
-            --notes "3.30: os olhos da Lia agora se mexem de verdade: acompanham a cabeça, dão pequenas olhadas para os lados, olham para a mão e a pálpebra desce um pouco quando ela olha para baixo. Novo gesto de olhar as unhas: ela levanta a mão com as unhas viradas para fora, admira e abaixa (antes parecia mandar beijo). Na tela de início ela continua parada, só com o rosto e a cabeça vivos. Instala por cima sem desinstalar." \
-            out/Starlight-Studio-v3.30.apk
+            --title "Starlight Studio 3.31 (build ${{ github.run_number }})" \
+            --notes "3.31: a Lia ganhou dedos de verdade: as mãos ficam relaxadas e levemente dobradas em todas as animações e se abrem no aceno, nas palmas e na comemoração. O gesto de olhar as unhas foi refeito com movimento natural: a mão sobe num arco suave ao lado do ombro, o pulso fica reto (sem a mão torta), os dedos se dobram com o polegar ao lado, ela inclina a cabeça e os olhos acompanham as unhas, gira a mão de leve e abaixa. Instala por cima sem desinstalar." \
+            out/Starlight-Studio-v3.31.apk
       - name: Push QA screenshots and logs to the qa-captures branch
         if: always()
         shell: bash

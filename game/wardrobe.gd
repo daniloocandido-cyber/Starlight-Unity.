@@ -430,25 +430,30 @@ func lia_eye_texture() -> Texture2D:
     EYE_TEX=ImageTexture.create_from_image(img)
     return EYE_TEX
 
+# Head turn relative to the chest: x = yaw toward her left (radians), y = pitch up.
+func head_turn() -> Vector2:
+    if lia_skel==null or head_bone<0 or chest_bone<0:return Vector2.ZERO
+    var dh=lia_skel.get_bone_global_pose(head_bone).basis*lia_skel.get_bone_global_rest(head_bone).basis.inverse()
+    var dc=lia_skel.get_bone_global_pose(chest_bone).basis*lia_skel.get_bone_global_rest(chest_bone).basis.inverse()
+    var f=(dc.inverse()*dh)*Vector3(0,0,1)
+    return Vector2(atan2(f.x,f.z),asin(clampf(f.y,-1.0,1.0)))
+
 func update_gaze(delta: float):
     var target=Vector2.ZERO
     if lia_skel!=null and head_bone>=0 and chest_bone>=0:
-        var dh=lia_skel.get_bone_global_pose(head_bone).basis*lia_skel.get_bone_global_rest(head_bone).basis.inverse()
-        var dc=lia_skel.get_bone_global_pose(chest_bone).basis*lia_skel.get_bone_global_rest(chest_bone).basis.inverse()
-        var f=(dc.inverse()*dh)*Vector3(0,0,1)
-        var yaw=atan2(f.x,f.z); var pitch=asin(clampf(f.y,-1.0,1.0))
-        target=Vector2(clampf(yaw/deg_to_rad(26.0),-1.0,1.0)*0.2,clampf(pitch/deg_to_rad(20.0),-1.0,1.0)*0.16)
+        var ht=head_turn()
+        target=Vector2(clampf(ht.x/deg_to_rad(26.0),-1.0,1.0)*0.2,clampf(ht.y/deg_to_rad(20.0),-1.0,1.0)*0.16)
     var clip=anim_player.current_animation if anim_player!=null else ""
     var hold=0.0
     if clip=="nails":
         var t=anim_player.current_animation_position
-        hold=smoothstep(0.55,1.0,t)*(1.0-smoothstep(3.0,3.5,t))
-        target+=Vector2(-0.1,-0.12)*hold
+        hold=smoothstep(0.55,0.95,t)*(1.0-smoothstep(2.85,3.3,t))
+        target+=Vector2(0.0,-0.12)*hold
     if elapsed>=next_saccade:
         next_saccade=elapsed+randf_range(0.7,2.6)
         gaze_jitter=Vector2.ZERO if randf()<0.4 else Vector2(randf_range(-0.07,0.07),randf_range(-0.035,0.03))
     target+=gaze_jitter*(1.0-hold*0.7)
-    target=Vector2(clampf(target.x,-0.24,0.24),clampf(target.y,-0.24,0.14))
+    target=Vector2(clampf(target.x,-0.24,0.24),clampf(target.y,-0.24-0.04*hold,0.14))
     if gaze_override!=null:target=gaze_override
     gaze=gaze.lerp(target,1.0-exp(-delta*20.0))
     # the upper lid follows a downward look (below 0.4 the lid is still above the opening)

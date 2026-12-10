@@ -367,6 +367,166 @@ def shade_nostrils(tex, P, UV, I, z, lo, hi):
     print('STARLIGHT_LIA_NOSTRILS', int(red.sum()), 'texels shaded')
     return tex
 
+FINGERS = ('Index', 'Middle', 'Ring', 'Pinky')
+NAILS_CURL = (62.0, 3.0, 38.0, 4.0, 18.0, 16.0)   # nails: knuckle, +per finger, middle joint, +per finger, thumb in, thumb bend
+
+def qmul_xyzw(a, b):
+    x1, y1, z1, w1 = a; x2, y2, z2, w2 = b
+    return np.array([w1*x2+x1*w2+y1*z2-z1*y2, w1*y2-x1*z2+y1*w2+z1*x2, w1*z2+x1*y2-y1*x2+z1*w2, w1*w2-x1*x2-y1*y2-z1*z2])
+
+def finger_curl(clip, t, dur, side, i, period=4.0):
+    """3.31: curl of finger i (0 index .. 3 pinky) at the knuckle and the middle joint, in degrees, and
+    for i == -1 the thumb (adduction toward the index, flexion toward the palm). Relaxed hands are softly
+    curled (more toward the pinky) and breathe a little; open gestures open them; when she checks her
+    nails the right hand curls in and the thumb rests against the index finger."""
+    ph = 2*np.pi*t/period+0.7*max(i, 0)                  # a slow breath; the period fits the loop length
+    if i < 0: m, p = 5.0+1.0*np.sin(ph), 7.0+1.5*np.sin(ph+0.5)
+    else: m, p = 9.0+4.0*i+2.0*np.sin(ph), 15.0+5.0*i+2.0*np.sin(ph+0.5)
+    def env(t0, t1, t2, t3):
+        a = np.clip((t-t0)/max(t1-t0, 1e-6), 0, 1); b = np.clip((t3-t)/max(t3-t2, 1e-6), 0, 1); a = a*a*(3-2*a); b = b*b*(3-2*b)
+        return np.minimum(a, b)
+    if clip == 'nails' and side == 'R':
+        e = env(0.3, 0.9, 2.85, 3.4)
+        c = NAILS_CURL
+        tm, tp = (c[4], c[5]) if i < 0 else (c[0]+c[1]*i, c[2]+c[3]*i)
+        m = m+(tm-m)*e; p = p+(tp-p)*e
+    elif clip in ('wave', 'cheer', 'clap', 'twirl') and not (clip == 'wave' and side == 'L'):
+        e = env(0.0, 0.35, dur-0.5, dur)
+        tm, tp = (0.0, 0.0) if i < 0 else (3.0, 5.0)
+        m = m+(tm-m)*e; p = p+(tp-p)*e
+    return m, p
+
+def add_finger_rig(z, acc, Q, I):
+    """3.31: finger bones. The four fingers of each hand are found on the mesh (they separate into four
+    pieces past the webbing), each gets a knuckle bone and a middle-joint bone, skinned with soft ramps;
+    the thumb stays with the hand. Every clip gets finger curl curves (finger_curl)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    names = [str(x) for x in z['joints']]
+    key = np.round(Q*2e4).astype(np.int64); _, wid = np.unique(key, axis=0, return_inverse=True); wid = wid.ravel(); nw = wid.max()+1
+    new_names = []; new_par = []; new_T = []; new_ibm = []; axes = []; added = []
+    for side in ('R', 'L'):
+        hb = names.index(side+'_Hand')
+        Wb = np.linalg.inv(z['ibm'][hb]).astype(float); wrist = Wb[:3, 3]; Rb = Wb[:3, :3]/np.linalg.norm(Wb[:3, :3], axis=0)
+        share = acc[:, hb]/np.maximum(acc.sum(1), 1e-9); hv = share > 0.3
+        if hv.sum() < 300: print('STARLIGHT_LIA_FINGERS skipped', side); return acc
+        c = Q[hv].mean(0); _, _, vt = np.linalg.svd(Q[hv]-c, full_matrices=False)
+        f = vt[0]*np.sign(vt[0]@(c-wrist)); n = vt[2]
+        P = Q-wrist; s = P@f; d = P@n
+        smax = np.percentile(s[hv], 99.7)
+        tips = hv & (s > 0.9*smax); midh = hv & (s > 0.45*smax) & (s < 0.6*smax)
+        if d[tips].mean()-d[midh].mean() < 0: n = -n; d = -d          # n points to the palm (fingers curl that way)
+        l = np.cross(f, n); t = P@l
+        comps = None
+        for scut in np.arange(0.5, 0.85, 0.025)*smax:
+            sel = hv & (s > scut); tri = I[sel[I].all(1)]
+            if len(tri) == 0: continue
+            e = np.r_[wid[tri[:, [0, 1]]], wid[tri[:, [1, 2]]]]
+            ncomp, lab = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(nw, nw)), directed=False)
+            used = np.unique(wid[sel]); labs = lab[used]; cnt = np.bincount(labs)
+            big = [b for b in np.argsort(-cnt)[:4] if cnt[b] >= 15]
+            if len(big) == 4 and (np.sort(cnt)[::-1][4:5] < 15).all() if len(cnt) > 4 else len(big) == 4:
+                comps = [(sel & np.isin(wid, used[labs == b])) for b in big]; break
+        if comps is None: print('STARLIGHT_LIA_FINGERS skipped', side, '(fingers not separated)'); return acc
+        tmean = [float(t[cm].mean()) for cm in comps]
+        order = np.argsort(tmean)
+        # the thumb is on the index side; the index is the finger next to it
+        thumb_dir = 1.0 if (t[hv & (s < 0.45*smax)].max()+t[hv & (s < 0.45*smax)].min())/2 > np.mean(tmean) else -1.0
+        order = order[::-1] if thumb_dir > 0 else order
+        fits = []
+        for k_ in order:
+            cm = comps[k_]; ss = s[cm]
+            At = np.c_[np.ones(cm.sum()), ss]
+            ct = np.linalg.lstsq(At, t[cm], rcond=None)[0]; cd = np.linalg.lstsq(At, d[cm], rcond=None)[0]
+            fits.append((ct, cd, float(np.percentile(ss, 99.5))))
+        s_k = scut-0.17*smax                                          # knuckles a little before the webbing
+        tcen = lambda k_, sv: fits[k_][0][0]+fits[k_][0][1]*sv
+        region = hv & (s > s_k-0.12*smax)
+        # thumb (beyond the index finger, before the webbing) stays rigid with the hand
+        thumb = region & ((t-tcen(0, s))*thumb_dir > 0.09*smax) & (s < scut)
+        region &= ~thumb
+        dist = np.stack([np.abs(t-tcen(k_, s)) for k_ in range(4)], 1); fid = np.argmin(dist, 1)
+        l_local = Rb.T@l
+        for k_ in range(4):
+            ct, cd, tip = fits[k_]; s_p = s_k+0.48*(tip-s_k)
+            jm = wrist+s_k*f+(ct[0]+ct[1]*s_k)*l+(cd[0]+cd[1]*s_k)*n
+            jp = wrist+s_p*f+(ct[0]+ct[1]*s_p)*l+(cd[0]+cd[1]*s_p)*n
+            nm1 = side+'_'+FINGERS[k_]+'1'; nm2 = side+'_'+FINGERS[k_]+'2'
+            base_idx = len(names)+len(new_names)
+            new_names += [nm1, nm2]; new_par += [hb, base_idx]
+            new_T += [(np.linalg.inv(Wb)@np.r_[jm, 1.0])[:3], Rb.T@(jp-jm)]
+            for jpos in (jm, jp):
+                Wn = np.eye(4); Wn[:3, :3] = Rb; Wn[:3, 3] = jpos; new_ibm.append(np.linalg.inv(Wn))
+            phi = np.degrees(np.arctan(ct[1]))-np.degrees(np.arctan(fits[1][0][1]))   # spread of this finger from the middle one
+            axes += [(l_local, Rb.T@n, phi), (l_local, None, 0.0)]
+            vv = region & (fid == k_)
+            a = np.clip((s[vv]-(s_k-0.07*smax))/(0.15*smax), 0, 1); a = a*a*(3-2*a)
+            b = np.clip((s[vv]-(s_p-0.045*smax))/(0.09*smax), 0, 1); b = b*b*(3-2*b)
+            added.append((np.nonzero(vv)[0], hb, base_idx, base_idx+1, a, b))
+        # the thumb: past the index finger's line, separated from it by the web; it pivots at its base
+        e_th = (t-tcen(0, s))*thumb_dir
+        cand = hv & (e_th > 0.065*smax) & ~region
+        tri = I[cand[I].all(1)]
+        thumb_set = np.zeros(len(Q), bool)
+        if len(tri):
+            ee = np.r_[wid[tri[:, [0, 1]]], wid[tri[:, [1, 2]]]]
+            _, lab = connected_components(coo_matrix((np.ones(len(ee)), (ee[:, 0], ee[:, 1])), shape=(nw, nw)), directed=False)
+            used = np.unique(wid[cand]); labs = lab[used]
+            best = None
+            for b_ in np.unique(labs):
+                mem = cand & np.isin(wid, used[labs == b_])
+                if mem.sum() >= 30 and (best is None or e_th[mem].mean() > e_th[best].mean()): best = mem
+            if best is not None: thumb_set = best
+        th_w = None
+        if thumb_set.sum() >= 30:
+            base = thumb_set & (s < 0.17*smax)
+            piv = Q[base].mean(0) if base.sum() >= 5 else Q[thumb_set][np.argsort(s[thumb_set])[:10]].mean(0)
+            wv = np.clip((e_th[thumb_set]-0.065*smax)/(0.09*smax), 0, 1)*np.clip((s[thumb_set]+0.02*smax)/(0.2*smax), 0, 1)
+            wv = wv*wv*(3-2*wv)
+            nm = side+'_Thumb1'; base_idx = len(names)+len(new_names)
+            new_names.append(nm); new_par.append(hb); new_T.append((np.linalg.inv(Wb)@np.r_[piv, 1.0])[:3])
+            Wn = np.eye(4); Wn[:3, :3] = Rb; Wn[:3, 3] = piv; new_ibm.append(np.linalg.inv(Wn))
+            axes.append((Rb.T@n, Rb.T@l, thumb_dir))
+            added.append((np.nonzero(thumb_set)[0], hb, base_idx, base_idx, wv, np.zeros_like(wv)))
+        print('STARLIGHT_LIA_THUMB', side, 'verts', int(thumb_set.sum()))
+        print('STARLIGHT_LIA_SPREAD', side, [round(float(a_[2]), 1) for a_ in axes if len(a_) == 3 and a_[1] is not None and a_[0] is l_local and isinstance(a_[2], float) and a_[2] == a_[2]][-4:])
+        print('STARLIGHT_LIA_FINGERS', side, 'fingers t', [round(tmean[k_], 4) for k_ in order], 'thumb verts', int(thumb.sum()),
+              'finger verts', int(region.sum()), 'knuckle s', round(s_k, 4), 'tip s', round(smax, 4))
+    nj0 = acc.shape[1]; acc = np.concatenate([acc, np.zeros((len(acc), len(new_names)))], 1)
+    for idx_v, hb, b1, b2, a, b in added:
+        h = acc[idx_v, hb].copy()
+        acc[idx_v, hb] = h*(1-a)
+        if b1 == b2: acc[idx_v, b1] += h*a
+        else: acc[idx_v, b1] += h*a*(1-b); acc[idx_v, b2] += h*a*b
+    z['joints'] = np.array(names+new_names); z['parents'] = np.r_[z['parents'], new_par]
+    z['bindT'] = np.r_[z['bindT'], np.array(new_T)]; z['bindR'] = np.r_[z['bindR'], np.tile([0.0, 0.0, 0.0, 1.0], (len(new_names), 1))]
+    z['ibm'] = np.r_[z['ibm'], np.array(new_ibm, dtype=z['ibm'].dtype)]
+    def axq(ax, deg):
+        ax = ax/np.linalg.norm(ax); h_ = np.radians(deg)/2; return np.r_[ax*np.sin(h_), np.cos(h_)]
+    for clip in FACE_CLIPS:
+        Rc = z[clip+'_R']; Tc = z[clip+'_T']; nf = len(Rc); tt = np.arange(nf)/30.0; dur = tt[-1] if nf > 1 else 1.0
+        addR = np.zeros((nf, len(new_names), 4)); addT = np.tile(np.array(new_T)[None], (nf, 1, 1))
+        loop = nf/30.0; period = loop/max(1, round(loop/4.0))
+        for k_, nm in enumerate(new_names):
+            side = nm[0]; joint = nm[-1]
+            if nm[2:-1] == 'Thumb':
+                n_l, l_l, tdir = axes[k_]
+                for fr in range(nf):
+                    ad, fx = finger_curl(clip, tt[fr], dur, side, -1, period)
+                    addR[fr, k_] = qmul_xyzw(axq(n_l, ad*tdir), axq(l_l, fx))
+                continue
+            fi = FINGERS.index(nm[2:-1]); l_l, n_l, phi = axes[k_]
+            for fr in range(nf):
+                cm, cp = finger_curl(clip, tt[fr], dur, side, fi, period)
+                if joint == '1':
+                    # the more she curls, the closer the fingers come together (no claw)
+                    k_add = float(np.clip((cm-9.0)/45.0, 0.0, 1.0))*0.85+0.15
+                    addR[fr, k_] = qmul_xyzw(axq(n_l, phi*k_add), axq(l_l, cm))
+                else:
+                    addR[fr, k_] = axq(l_l, cp)
+        z[clip+'_R'] = np.concatenate([Rc, addR], 1); z[clip+'_T'] = np.concatenate([Tc, addT], 1)
+    return acc
+
 def add_face_rig(z, acc, P, Q, C, lo, hi, S):
     """3.26: six face bones under the Head (mouth corners, brows, jaw) found from the painted face,
     skinned with soft falloffs, and expression curves written into every clip."""
@@ -529,6 +689,7 @@ def main(src, rig, out, source=None):
             near |= np.linalg.norm(Q-jp[side+'_Upperarm'], axis=1) < 0.09
         print('STARLIGHT_LIA_HAIR_SHOULDER', int((hair_mask & near).sum()), 'hair verts by the shoulders pinned to the head/spine')
     acc = add_face_rig(z, acc, P, Q, C, lo, hi, S)
+    acc = add_finger_rig(z, acc, Q, I)
     if 'base' in tex and 'eyes' in z: tex = shade_nostrils(tex, P, UV, I, z, lo, hi)
     top = np.argsort(-acc, axis=1)[:, :4]; tw = np.take_along_axis(acc, top, 1); tw /= tw.sum(1, keepdims=True)
     # 3.22: alpha marks a slightly grown region around the top; the shader then picks the exact

@@ -182,6 +182,9 @@ def pose(base,spec):
         elif kind=='hand':   # ('hand', side, finger_dir_world, palm_normal_world)
             _,side,fw,nw=item
             Rl=hand_world(Rl,side,fw,nw)
+        elif kind=='handf':  # ('handf', side, look_at_point, wrist_flex_degrees, roll_degrees): hand continues the forearm
+            _,side,tg,fx,rl=item
+            Rl=hand_follow(Rl,side,tg,fx,rl)
         elif kind=='w':      # ('w', bone, axis, degrees) world-axis rotation of a bone (children follow)
             _,bone,axis,deg=item
             Rl=wrot(Rl,bone,axis,deg)
@@ -296,21 +299,53 @@ def calm_gesture(keys,dur,loop=False):
     return breath(R)
 calm=calm_gesture([(0,[]),(1.6,lk(14,-2)),(3.2,lk(14,-2)),(4.4,[('w','Head',Z,-6.0)]),(5.8,[('w','Head',Z,-6.0)]),(7.2,lk(-11,1.5)),(8.6,lk(-11,1.5)),(10.0,[])],10.0,True)
 clips['calm']=(calm,keep_T(calm))
-# look at the nails: right hand comes up in front of the chest, back of the hand to her face,
-# head bends down to it, then the hand turns once, and back
+# 3.31: look at the nails, the natural way. The right forearm comes up in front of the chest, the hand
+# simply continues it (straight wrist), the palm turns to her face and the fingers curl in (finger bones
+# from lia_rig_apply), so the nails face her eyes and the back of the hand faces the camera. The hand
+# rises along one smooth arc (no stop half way), she looks, turns the hand a little, looks again, lowers it.
 def headlook(yaw,pitch):
     return [('w','NeckTwist02',Y,yaw*0.4),('w','Head',Y,yaw*0.6),('w','NeckTwist02',X,pitch*0.35),('w','Head',X,pitch*0.65)]
-def nails_variant(off,fing,palm,fing2,palm2,yaw,pitch,mid_f,mid_n):
-    pole=(-0.5,-1.0,-0.15)
-    MID=[('ik','R','Spine02',(off[0]+0.01,off[1]-0.09,off[2]-0.02),pole,0.0),('hand','R',mid_f,mid_n)]+headlook(yaw*0.4,pitch*0.4)
-    A=[('ik','R','Spine02',off,pole,0.0),('hand','R',fing,palm)]+headlook(yaw,pitch)
-    B=[('ik','R','Spine02',(off[0],off[1]+0.008,off[2]),pole,0.0),('hand','R',fing2,palm2)]+headlook(yaw*1.1,pitch*1.1)
-    return calm_gesture([(0,[]),(0.45,MID),(1.0,A),(1.9,B),(2.8,A),(3.35,MID),(3.9,[])],3.9)
-# she raises her right hand at chest height, the back of the hand (the nails) turned out, fingers up and a
-# little outward, and admires it; a small turn of the hand, then it goes down (eyes follow it: wardrobe.gd)
-NV={'nails':((-0.08,0.07,0.13),(-0.8,0.55,-0.1),(-0.05,-0.12,-0.99),(-0.65,0.75,-0.1),(0.1,-0.15,-0.98),-16.0,12.0,(-0.35,0.4,0.85),(0.05,-0.85,-0.5))}
-for nm,args in NV.items():
-    _c=nails_variant(*args); clips[nm]=(_c,keep_T(_c))
+EYE_C=(0.0,0.867,0.093)
+def hand_follow(Rl,side,target,flex,roll=0.0):
+    # the wrist keeps its modelled (relaxed) shape: the hand only turns with the forearm so the palm faces
+    # the target, then bends a little toward the palm; no sideways bend at the wrist
+    Rf=wrot3(Rl,side+'_Forearm'); fa=unit(Rf[:,1]); fl,nl=HAND_AXES[side]
+    Rh=Rf@q2m(BR[g.idx[side+'_Hand']])
+    d=np.asarray(target[1],float) if target[0]=='dir' else np.asarray(target,float)-bpos(Rl,side+'_Hand')
+    a=unit(Rh@nl-np.dot(Rh@nl,fa)*fa); b=unit(d-np.dot(d,fa)*fa)
+    ang=float(np.clip(np.degrees(np.arctan2(np.dot(np.cross(a,b),fa),np.dot(a,b))),-85.0,80.0))+roll   # forearm turn stays in the human range
+    Rh=rotmat(fa,ang)@Rh
+    l=unit(np.cross(Rh@fl,Rh@nl)); Rh=rotmat(l,flex)@Rh
+    return hand_world(Rl,side,Rh@fl,Rh@nl)
+def nails_pose(off,pole,flex,roll,yaw,pitch,tilt,lean=2.0,aim=EYE_C):
+    return [('w','Spine02',X,lean),('ik','R','Spine02',off,pole,0.0),('handf','R',aim,flex,roll)]+headlook(yaw,pitch)+[('w','Head',Z,tilt)]
+def qbez(A,M,B,u):
+    return np.array([slerp(slerp(A[k],M[k],u),slerp(M[k],B[k],u),u) for k in range(len(J))])
+def arc_clip(segs,dur,settle=0.6):
+    n=int((dur+settle)*FPS)+1; out=[]
+    for f in range(n):
+        t=min(f/FPS,dur); base=idleR[f%len(idleR)]
+        for (t0,t1,P0,M,P1) in segs:
+            if t0<=t<=t1: break
+        u=ease((t-t0)/max(1e-6,t1-t0))
+        A=pose(base,P0); B=pose(base,P1)
+        out.append(qbez(A,pose(base,M),B,u) if M is not None else np.array([slerp(A[k],B[k],u) for k in range(len(J))]))
+    out=springs(np.array(out))
+    for f in range(1,len(out)):
+        for k in range(len(J)):
+            if np.dot(out[f,k],out[f-1,k])<0: out[f,k]=-out[f,k]
+    return breath(out)
+def nails_clip3(offA,pole,offM,rollB,yaw,pitch,tilt,flex=8.0,aim=EYE_C,rollM=-25.0):
+    A=nails_pose(offA,pole,flex,0.0,yaw,pitch,tilt,aim=aim)
+    A2=nails_pose((offA[0],offA[1]+0.004,offA[2]+0.003),pole,flex,-4.0,yaw*1.05,pitch+1.5,tilt*1.1,aim=aim)
+    B=nails_pose((offA[0]+0.005,offA[1]+0.007,offA[2]-0.004),pole,flex+5.0,rollB,yaw*1.2,pitch*1.04,tilt*1.4,aim=aim)
+    M=nails_pose(offM,pole,0.0,rollM,yaw*0.3,pitch*0.25,tilt*0.2,0.8,aim=aim)
+    return arc_clip([(0.0,0.95,[],M,A),(0.95,1.75,A,None,A2),(1.75,2.35,A2,None,B),(2.35,2.85,B,None,A),(2.85,3.75,A,M,[])],3.75)
+# the hand comes up in front of her right shoulder (outside the body's outline from the camera), the head
+# turns and bows to it; arguments: wrist offset from the chest, elbow pole, arc control point, hand turn
+# in the second look, head yaw / pitch / tilt
+nails=nails_clip3((-0.089,0.035,0.137),(-0.3,-1.0,-0.1),(-0.11,-0.05,0.12),-22.0,-14.0,22.0,6.0)
+clips['nails']=(nails,keep_T(nails))
 glance=calm_gesture([(0,[]),(0.5,lk(-24,-3)),(1.4,lk(-24,-3)),(1.9,[('w','Head',Z,5.0)]),(2.5,[])],2.5)
 clips['glance']=(glance,keep_T(glance))
 idleR=_saved
