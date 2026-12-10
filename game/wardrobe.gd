@@ -42,6 +42,8 @@ var cam_fov=33.0
 var cam_target_pos=Vector3(0,1.49,5.45)
 var cam_target_look=Vector3(0,1.31,0)
 var cam_target_fov=33.0
+var blink_t=-1.0
+var next_blink=1.5
 
 func material(c: String,metal=0.0,rough=0.6) -> StandardMaterial3D:
     var m=StandardMaterial3D.new()
@@ -375,6 +377,24 @@ func _on_clip_finished(clip):
     base_since=elapsed
     next_gesture_at=elapsed+randf_range(3.6,6.4)
 
+# Natural blinking: quick close, short hold, slower open; every 2-5 s, sometimes twice.
+func update_blink(delta: float):
+    if blink_t<0.0:
+        if elapsed<next_blink:return
+        blink_t=0.0
+    blink_t+=delta
+    var v=0.0
+    if blink_t<0.07:v=blink_t/0.07
+    elif blink_t<0.11:v=1.0
+    elif blink_t<0.24:v=1.0-(blink_t-0.11)/0.13
+    else:
+        blink_t=-1.0
+        next_blink=elapsed+(0.16 if randf()<0.18 else randf_range(2.2,5.0))
+    set_blink(v)
+
+func set_blink(v: float):
+    for sm in lia_materials:sm.set_shader_parameter("blink",v)
+
 func set_actor(name: String):
     if name==actor:return
     actor=name
@@ -461,6 +481,7 @@ func _process(delta: float):
         camera.position=cam_pos
         camera.fov=cam_fov
         camera.look_at(cam_look)
+    if not lia_materials.is_empty():update_blink(delta)
     if anim_player!=null and anim_player.current_animation==base_idle:
         if showcase and elapsed>=next_gesture_at:
             # Home screen: natural idle, then a gesture every few seconds so she never looks frozen.

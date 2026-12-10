@@ -1348,6 +1348,15 @@ func run_live_test():
     navigate("home")
     await get_tree().create_timer(4.2).timeout
     await _snap("7_home_showcase_"+stage.anim_player.current_animation if stage.anim_player else "7_home")
+    if "--capture" in OS.get_cmdline_user_args() and not stage.lia_materials.is_empty():
+        # Face close-up to check the eyelids: open, half, closed.
+        var r=Rect2(0,150,720,maxf(400,h-260))
+        stage.frame(r.size,0.12,3.1,0.5,30.0,true)
+        stage.next_blink=1e9
+        for v in [0.0,0.5,1.0]:
+            stage.set_blink(v)
+            await get_tree().process_frame
+            await _snap("8_blink_"+str(v))
     await get_tree().create_timer(1.8).timeout
     print("STARLIGHT_LIVE_PASS stage=",stage.actor," anim=",stage.anim_player.current_animation if stage.anim_player else "none"," coins=",core.coins())
     get_tree().quit(0)

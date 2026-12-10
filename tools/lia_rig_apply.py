@@ -49,6 +49,29 @@ def load(path):
         if 'normalTexture' in mat: tex['normal'] = image(mat['normalTexture']['index'])
     return P, N, np.concatenate(UV), np.concatenate(I), tex
 
+def smooth_weights(acc, I, Q, z, iters=14, alpha=0.6):
+    # 3.20: relax skin weights around shoulders/armpits and elbows over the mesh surface.
+    # Vertices split at UV seams are welded first so both sides of a seam move together.
+    from scipy.sparse import coo_matrix, diags
+    key = np.round(Q*2e4).astype(np.int64)
+    _, wid, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+    wid = wid.ravel(); nw = len(cnt)
+    W = np.zeros((nw, acc.shape[1])); np.add.at(W, wid, acc); W /= cnt[:, None]
+    WP = np.zeros((nw, 3)); np.add.at(WP, wid, Q); WP /= cnt[:, None]
+    e = wid[np.concatenate([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]])]
+    e = e[e[:, 0] != e[:, 1]]; e = np.concatenate([e, e[:, ::-1]])
+    A = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(nw, nw)).tocsr(); A.data[:] = 1.0
+    M = diags(1.0/np.maximum(np.asarray(A.sum(1)).ravel(), 1))@A
+    names = [str(x) for x in z['joints']]; joint_pos = {nm: np.linalg.inv(z['ibm'][k])[:3, 3] for k, nm in enumerate(names)}
+    mask = np.zeros(nw)
+    for nm, radius in (('R_Upperarm', 0.085), ('L_Upperarm', 0.085), ('R_Forearm', 0.045), ('L_Forearm', 0.045)):
+        if nm in joint_pos:
+            d = np.linalg.norm(WP-joint_pos[nm], axis=1); mask = np.maximum(mask, np.clip(1.0-d/radius, 0.0, 1.0))
+    a = (alpha*np.sqrt(mask))[:, None]
+    for _ in range(iters): W = W+a*(M@W-W)
+    print('STARLIGHT_LIA_WEIGHT_SMOOTH', int((mask > 0).sum()), 'welded verts relaxed')
+    return W[wid]
+
 def main(src, rig, out):
     P, N, UV, I, tex = load(src)
     z = np.load(rig)
@@ -64,7 +87,6 @@ def main(src, rig, out):
     nj = len(z['joints']); acc = np.zeros((len(Q), nj))
     for k in range(4):
         for m in range(4): np.add.at(acc, (np.arange(len(Q)), J[nn[:, k], m]), w[:, k]*Wt[nn[:, k], m])
-    top = np.argsort(-acc, axis=1)[:, :4]; tw = np.take_along_axis(acc, top, 1); tw /= tw.sum(1, keepdims=True)
     # 3.19: mark the pink top so the wardrobe can recolour it (vertex alpha 0 = top).
     top_mask = np.zeros(len(P), bool)
     if 'base' in tex:
@@ -77,7 +99,30 @@ def main(src, rig, out):
         sat = dd/(mx+1e-9)
         yn = (P[:, 1]-lo[1])/(hi[1]-lo[1])
         top_mask = ((hue > 0.90) | (hue < 0.015)) & (sat > 0.25) & (mx > 0.3) & (yn > 0.50) & (yn < 0.80)
+    # 3.20: the tank top belongs to the torso. Arm bones keep only a little influence on it,
+    # the rest goes to the clavicle and upper spine, so raised arms no longer drag the fabric.
+    names = [str(x) for x in z['joints']]
+    for side in ('L', 'R'):
+        arm = [names.index(side+'_'+b) for b in ('Upperarm', 'UpperarmTwist01', 'UpperarmTwist02', 'Forearm', 'ForearmTwist01', 'ForearmTwist02', 'Hand') if side+'_'+b in names]
+        cl = names.index(side+'_Clavicle'); sp = names.index('Spine02')
+        moved = acc[top_mask][:, arm].sum(1)*0.8
+        sub = acc[top_mask]; sub[:, arm] *= 0.2; sub[:, cl] += moved*0.6; sub[:, sp] += moved*0.4; acc[top_mask] = sub
+    acc = smooth_weights(acc, I, Q, z)
+    top = np.argsort(-acc, axis=1)[:, :4]; tw = np.take_along_axis(acc, top, 1); tw /= tw.sum(1, keepdims=True)
     colors = np.full((len(P), 4), 255, np.uint8); colors[top_mask, 3] = 0
+    colors[:, 0] = 0; colors[:, 1] = 0; colors[:, 2] = 0
+    # 3.20: eyelids. R = inside an eye opening (soft edge), G = height inside the eye (0 bottom, 1 top).
+    if 'eyes' in z.files:
+        Hh = hi[1]-lo[1]; Nn = np.c_[(P[:, 0]-(lo[0]+hi[0])/2)/Hh, (P[:, 1]-lo[1])/Hh, (P[:, 2]-(lo[2]+hi[2])/2)/Hh]
+        eye_r = np.zeros(len(P)); eye_g = np.zeros(len(P))
+        for row in z['eyes']:
+            ex, ey, ez, rx, ry = row[:5]; ry_low = row[8] if len(row) > 8 else ry
+            u = (Nn[:, 0]-ex)/rx; dy = Nn[:, 1]-ey; v = np.where(dy > 0, dy/ry, dy/ry_low)
+            inside = np.clip((1.0-(u*u+v*v))*3.0, 0.0, 1.0)*(Nn[:, 2] > ez-0.03)
+            pick = inside > eye_r
+            eye_r[pick] = inside[pick]; eye_g[pick] = np.clip((v[pick]+1.0)/2.0, 0.0, 1.0)
+        colors[:, 0] = np.round(eye_r*255).astype(np.uint8); colors[:, 1] = np.round(eye_g*255).astype(np.uint8)
+        print('STARLIGHT_LIA_EYES', int((eye_r > 0.5).sum()), 'eyelid verts')
     print('STARLIGHT_LIA_TOP_MASK', int(top_mask.sum()), 'verts')
     print('STARLIGHT_LIA_TRANSFER verts', len(Q), 'tris', len(I), 'scale', round(s, 4), 'median_dist_mm', round(float(np.median(d[:, 0]))*1000, 2))
     blobs = []; views = []; accessors = []

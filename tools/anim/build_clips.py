@@ -45,79 +45,6 @@ for f in range(n):
     for k in range(len(J)):
         if np.dot(R[f,k],R[f-1,k])<0: R[f,k]=-R[f,k]
 clips['idle']=(R,np.tile(np.array([BT[j] for j in J]),(n,1,1)))
-# --- hand-authored clips: world-direction targets on top of an idle frame
-base=clips['idle'][0][0]
-def solve(Rlocal,targets,extra=None):
-    Rl={j:Rlocal[k].copy() for k,j in enumerate(J)}
-    for bone,d in targets:
-        j=g.idx[bone]; W=fk(Rl); Rw=W[j][:3,:3]/np.linalg.norm(W[j][:3,:3],axis=0)
-        cur=Rw[:,1]; t=np.asarray(d,float); t/=np.linalg.norm(t)
-        ax=np.cross(cur,t); s=np.linalg.norm(ax); c=np.dot(cur,t)
-        if s>1e-8:
-            Q=q2m(axang(ax,np.degrees(np.arctan2(s,c))))
-            Rn=Q@Rw; p=g.parent[j]; Pw=W[p][:3,:3]/np.linalg.norm(W[p][:3,:3],axis=0)
-            Rl[j]=m2q(Pw.T@Rn)
-    if extra:
-        for bone,q in extra: Rl[g.idx[bone]]=qmul(Rl[g.idx[bone]],q)
-    return np.array([Rl[j] for j in J])
-def ease(x): return x*x*(3-2*x)
-def build(keys,dur):
-    n=int(dur*FPS)+1; out=[]
-    for f in range(n):
-        t=f/FPS
-        for a,b in zip(keys,keys[1:]):
-            if a[0]<=t<=b[0]: break
-        u=ease((t-a[0])/max(1e-6,b[0]-a[0]))
-        out.append(np.array([slerp(a[1][k],b[1][k],u) for k in range(len(J))]))
-    out=np.array(out)
-    for f in range(1,len(out)):
-        for k in range(len(J)):
-            if np.dot(out[f,k],out[f-1,k])<0: out[f,k]=-out[f,k]
-    return out
-# wave with the right hand (character right = -X, front = +Z)
-up=solve(base,[('R_Upperarm',(-0.62,0.45,0.30)),('R_Forearm',(-0.05,1,0.18)),('R_Hand',(-0.02,1,0.12))],[('Head',axang([0,0,1],-6))])
-wl=solve(base,[('R_Upperarm',(-0.62,0.45,0.30)),('R_Forearm',(-0.62,1,0.2)),('R_Hand',(-0.7,1,0.15))],[('Head',axang([0,0,1],-6))])
-wr=solve(base,[('R_Upperarm',(-0.62,0.45,0.30)),('R_Forearm',(0.45,1,0.2)),('R_Hand',(0.55,1,0.15))],[('Head',axang([0,0,1],-6))])
-keys=[(0,base),(0.45,up),(0.7,wl),(0.95,wr),(1.2,wl),(1.45,wr),(1.7,wl),(1.95,up),(2.5,base)]
-wave=build(keys,2.5); clips['wave']=(wave,np.tile(np.array([BT[j] for j in J]),(len(wave),1,1)))
-# twirl: graceful arms, full turn on the Root
-arms=solve(base,[('R_Upperarm',(-0.62,-0.74,0.26)),('R_Forearm',(-0.42,-0.5,0.76)),('L_Upperarm',(0.62,-0.74,0.26)),('L_Forearm',(0.42,-0.5,0.76))])
-tw=build([(0,base),(0.35,arms),(1.85,arms),(2.3,base)],2.3)
-root=J.index(g.idx['Root'])
-for f in range(len(tw)):
-    t=f/FPS; u=ease(min(1,max(0,(t-0.25)/1.6)))
-    tw[f,root]=qmul(axang([0,1,0],360*u),BR[g.idx['Root']])
-clips['twirl']=(tw,np.tile(np.array([BT[j] for j in J]),(len(tw),1,1)))
-
-# ---------- 3.19 additions ----------
-def wpos(Rl):
-    W=fk({j:Rl[k] for k,j in enumerate(J)})
-    return {g.names[j]:W[j][:3,3] for j in J}
-def ik_dirs(Rl,side,target,pole):
-    P=wpos(Rl); S=P[side+'_Upperarm']; E0=P[side+'_Forearm']; H0=P[side+'_Hand']
-    a=np.linalg.norm(E0-S); b=np.linalg.norm(H0-E0)
-    T=np.asarray(target,float); d=np.linalg.norm(T-S); d=min(d,a+b-1e-4); n=(T-S)/np.linalg.norm(T-S); T=S+n*d
-    x=(a*a-b*b+d*d)/(2*d); hh=np.sqrt(max(a*a-x*x,0)); p=np.asarray(pole,float); p=p-np.dot(p,n)*n; p/=np.linalg.norm(p)
-    E=S+n*x+p*hh
-    return E-S,T-E
-def pose_with(Rl,side,target,pole,hand_dir,extra=None):
-    u,f=ik_dirs(Rl,side,target,pole)
-    return solve(Rl,[(side+'_Upperarm',u),(side+'_Forearm',f),(side+'_Hand',hand_dir)],extra)
-# hand on hip, head tilted toward that side, held like a fashion pose
-hip=pose_with(base,'R',(-0.128,0.512,0.045),(-1,0.1,-0.55),(0.45,-0.75,0.35),[('Head',axang([0,0,1],-7)),('Spine02',axang([0,0,1],3))])
-hip2=pose_with(base,'R',(-0.126,0.508,0.05),(-1,0.1,-0.55),(0.45,-0.75,0.35),[('Head',axang([0,0,1],-4)),('NeckTwist02',axang([0,1,0],8)),('Spine02',axang([0,0,1],3))])
-posec=build([(0,base),(0.55,hip),(1.6,hip2),(2.6,hip),(3.2,base)],3.2)
-clips['pose']=(posec,np.tile(np.array([BT[j] for j in J]),(len(posec),1,1)))
-# look around: neck and head share the turn, spine follows a little
-def look_at(deg,tilt=0):
-    return solve(base,[],[('Spine02',axang([0,1,0],deg*0.2)),('NeckTwist01',axang([0,1,0],deg*0.3)),('NeckTwist02',axang([0,1,0],deg*0.25)),('Head',qmul(axang([0,1,0],deg*0.3),axang([1,0,0],tilt)))])
-lk=build([(0,base),(0.55,look_at(26,-3)),(1.25,look_at(26,-3)),(1.95,look_at(-22,2)),(2.6,look_at(-22,2)),(3.2,base)],3.2)
-clips['look']=(lk,np.tile(np.array([BT[j] for j in J]),(len(lk),1,1)))
-# touch the hair: right hand to the side of the head, a stroke down, back to rest
-hr1=pose_with(base,'R',(-0.098,0.80,0.0),(-0.8,-1.0,0.35),(0.25,0.9,-0.35),[('Head',axang([0,0,1],-9)),('NeckTwist02',axang([0,1,0],-6))])
-hr2=pose_with(base,'R',(-0.118,0.735,-0.005),(-0.8,-1.0,0.4),(0.15,0.95,-0.3),[('Head',axang([0,0,1],-6)),('NeckTwist02',axang([0,1,0],-4))])
-hc=build([(0,base),(0.6,hr1),(1.1,hr1),(1.7,hr2),(2.0,hr2),(2.6,base)],2.6)
-clips['hair']=(hc,np.tile(np.array([BT[j] for j in J]),(len(hc),1,1)))
 # mirrored idle for variety: world-space deltas reflected across the X=0 plane
 Mx=np.diag([-1.0,1.0,1.0])
 names=[g.names[j] for j in J]
@@ -146,8 +73,148 @@ for f in range(1,len(idle2)):
         if np.dot(idle2[f,k],idle2[f-1,k])<0: idle2[f,k]=-idle2[f,k]
 clips['idle2']=(idle2,clips['idle'][1])
 
+# ---------- 3.20: gestures layered on the living idle, with clavicle follow and springs ----------
+idleR=clips['idle'][0]
+def unit(v):
+    v=np.asarray(v,float); return v/np.linalg.norm(v)
+def rotmat(axis,deg): return q2m(axang(axis,deg))
+def wrot(Rl,bone,axis,deg):
+    j=g.idx[bone]; W=fk({jj:Rl[k] for k,jj in enumerate(J)})
+    Rw=W[j][:3,:3]/np.linalg.norm(W[j][:3,:3],axis=0); p=g.parent[j]; Pw=W[p][:3,:3]/np.linalg.norm(W[p][:3,:3],axis=0)
+    out=Rl.copy(); out[J.index(j)]=m2q(Pw.T@(rotmat(axis,deg)@Rw)); return out
+def aim(Rl,bone,d):
+    j=g.idx[bone]; W=fk({jj:Rl[k] for k,jj in enumerate(J)})
+    Rw=W[j][:3,:3]/np.linalg.norm(W[j][:3,:3],axis=0); cur=Rw[:,1]; t=unit(d)
+    ax=np.cross(cur,t); s_=np.linalg.norm(ax); c_=np.dot(cur,t)
+    if s_<1e-8: return Rl
+    Rn=q2m(axang(ax,np.degrees(np.arctan2(s_,c_))))@Rw; p=g.parent[j]; Pw=W[p][:3,:3]/np.linalg.norm(W[p][:3,:3],axis=0)
+    out=Rl.copy(); out[J.index(j)]=m2q(Pw.T@Rn); return out
+def bpos(Rl,bone):
+    W=fk({jj:Rl[k] for k,jj in enumerate(J)}); return W[g.idx[bone]][:3,3]
+def bdir(Rl,bone):
+    W=fk({jj:Rl[k] for k,jj in enumerate(J)}); R=W[g.idx[bone]][:3,:3]; return unit(R[:,1])
+def clavicle_follow(Rl,side,arm_dir):
+    # A raised arm lifts the shoulder girdle: up to ~26 degrees, a little forward when reaching forward.
+    d=unit(arm_dir); elev=np.degrees(np.arcsin(np.clip(d[1],-1,1)))
+    lift=np.clip(0.42*(elev+25.0),0.0,26.0); fwd=np.clip(0.30*np.degrees(np.arcsin(np.clip(d[2],-1,1))),0.0,10.0)
+    c0=bdir(Rl,side+'_Clavicle')
+    ax_up=unit(np.cross(c0,[0,1,0])); c1=rotmat(ax_up,lift)@c0
+    ax_f=unit(np.cross(c1,[0,0,1])); c2=rotmat(ax_f,fwd)@c1
+    return aim(Rl,side+'_Clavicle',c2)
+def ik_arm(Rl,side,target,pole):
+    S=bpos(Rl,side+'_Upperarm'); E0=bpos(Rl,side+'_Forearm'); H0=bpos(Rl,side+'_Hand')
+    a_=np.linalg.norm(E0-S); b_=np.linalg.norm(H0-E0)
+    T=np.asarray(target,float); n=unit(T-S); d=min(np.linalg.norm(T-S),a_+b_-1e-4); T=S+n*d
+    x=(a_*a_-b_*b_+d*d)/(2*d); hh=np.sqrt(max(a_*a_-x*x,0)); p=np.asarray(pole,float); p=unit(p-np.dot(p,n)*n)
+    E=S+n*x+p*hh
+    return E-S,T-E
+def pose(base,spec):
+    Rl=base.copy()
+    for item in spec:
+        kind=item[0]
+        if kind=='arm':      # ('arm', side, upper_dir, fore_dir, hand_dir)
+            _,side,u,f,hnd=item
+            Rl=clavicle_follow(Rl,side,u)
+            Rl=aim(Rl,side+'_Upperarm',u); Rl=aim(Rl,side+'_Forearm',f); Rl=aim(Rl,side+'_Hand',hnd)
+        elif kind=='ik':     # ('ik', side, anchor_bone, offset, pole, hand_dir)
+            _,side,anchor,off,pole_,hnd=item
+            tgt=bpos(Rl,anchor)+np.asarray(off,float)
+            u,f=ik_arm(Rl,side,tgt,pole_)
+            Rl=clavicle_follow(Rl,side,u)
+            u,f=ik_arm(Rl,side,tgt,pole_)
+            Rl=aim(Rl,side+'_Upperarm',u); Rl=aim(Rl,side+'_Forearm',f); Rl=aim(Rl,side+'_Hand',hnd)
+        elif kind=='w':      # ('w', bone, axis, degrees) world-axis rotation of a bone (children follow)
+            _,bone,axis,deg=item
+            Rl=wrot(Rl,bone,axis,deg)
+    return Rl
+def ease(x): return x*x*(3-2*x)
+SPRING={'R_Clavicle':(4.5,0.9),'L_Clavicle':(4.5,0.9),'R_Upperarm':(3.6,0.8),'L_Upperarm':(3.6,0.8),
+        'R_Forearm':(3.3,0.62),'L_Forearm':(3.3,0.62),'R_Hand':(3.7,0.45),'L_Hand':(3.7,0.45),
+        'Spine02':(2.8,0.85),'NeckTwist01':(3.2,0.72),'NeckTwist02':(3.2,0.72),'Head':(3.0,0.68)}
+def springs(out):
+    sub=8; dt=1.0/(FPS*sub)
+    for nm,(fr,z) in SPRING.items():
+        k=J.index(g.idx[nm]); w=2*np.pi*fr; x=out[0,k].copy(); v=np.zeros(4)
+        res=[]
+        for f in range(len(out)):
+            tq=out[f,k].copy()
+            if np.dot(tq,x)<0: tq=-tq
+            for _ in range(sub):
+                acc=w*w*(tq-x)-2*z*w*v; v+=acc*dt; x+=v*dt
+            res.append(x/np.linalg.norm(x))
+        out[:,k]=np.array(res)
+    return out
+def gesture(keys,dur,settle=0.5,post=None):
+    n=int((dur+settle)*FPS)+1; out=[]
+    for f in range(n):
+        t=f/FPS; base=idleR[f%len(idleR)]
+        if t>=keys[-1][0]: A=pose(base,keys[-1][1]); out.append(A); continue
+        for ka,kb in zip(keys,keys[1:]):
+            if ka[0]<=t<=kb[0]: break
+        u=ease((t-ka[0])/max(1e-6,kb[0]-ka[0]))
+        A=pose(base,ka[1]); B=pose(base,kb[1])
+        out.append(np.array([slerp(A[k],B[k],u) for k in range(len(J))]))
+    out=np.array(out)
+    if post: out=post(out)
+    out=springs(out)
+    for f in range(1,len(out)):
+        for k in range(len(J)):
+            if np.dot(out[f,k],out[f-1,k])<0: out[f,k]=-out[f,k]
+    return out
+def keep_T(R): return np.tile(np.array([BT[j] for j in J]),(len(R),1,1))
+Y=[0,1,0]; Z=[0,0,1]; X=[1,0,0]
+# wave: arm up with the elbow out, the forearm swings, the hand flaps behind it (springs)
+UP=('arm','R',(-0.55,0.5,0.32),(-0.08,1,0.15),(-0.05,1,0.1))
+def wv(fx): return ('arm','R',(-0.55,0.5,0.32),(fx,1,0.18),(fx*1.15,1,0.1))
+lean=[('w','Spine02',Z,-3.0),('w','Head',Z,-7.0)]
+wave=gesture([(0,[]),(0.38,[UP]+lean),(0.62,[wv(-0.55)]+lean),(0.86,[wv(0.38)]+lean),(1.1,[wv(-0.55)]+lean),(1.34,[wv(0.38)]+lean),(1.58,[wv(-0.4)]+lean),(1.82,[UP]+lean),(2.25,[])],2.25)
+clips['wave']=(wave,keep_T(wave))
+# hand on hip, weight on one leg, head tilt: a fashion pose that breathes
+HIP=('ik','R','Pelvis',(-0.119,0.012,0.008),(-1,0.1,-0.55),(0.45,-0.75,0.35))
+p1=[HIP,('w','Hip',Z,3.5),('w','Spine02',Z,-4.0),('w','Head',Z,-7.0),('w','NeckTwist02',Y,5.0)]
+p2=[HIP,('w','Hip',Z,4.5),('w','Spine02',Z,-4.5),('w','Head',Z,-3.5),('w','NeckTwist02',Y,11.0)]
+posec=gesture([(0,[]),(0.55,p1),(1.6,p2),(2.6,p1),(3.15,[])],3.15)
+clips['pose']=(posec,keep_T(posec))
+# look around: spine starts, neck follows, head arrives last (springs give the lag)
+def lk(deg,tilt): return [('w','Spine02',Y,deg*0.18),('w','NeckTwist01',Y,deg*0.28),('w','NeckTwist02',Y,deg*0.24),('w','Head',Y,deg*0.30),('w','Head',X,tilt)]
+look=gesture([(0,[]),(0.55,lk(26,-3)),(1.25,lk(27,-2)),(1.95,lk(-22,2)),(2.6,lk(-23,1)),(3.1,[])],3.1)
+clips['look']=(look,keep_T(look))
+# fix the hair: hand to the side/back of the head, a stroke down, release
+H1=('ik','R','Head',(-0.091,0.038,-0.021),(-0.8,-1.0,0.35),(0.25,0.9,-0.35))
+H2=('ik','R','Head',(-0.111,-0.027,-0.026),(-0.8,-1.0,0.4),(0.15,0.95,-0.3))
+hair=gesture([(0,[]),(0.6,[H1,('w','Head',Z,-9.0),('w','NeckTwist02',Y,-6.0)]),(1.1,[H1,('w','Head',Z,-10.0),('w','NeckTwist02',Y,-7.0)]),(1.7,[H2,('w','Head',Z,-6.0),('w','NeckTwist02',Y,-4.0)]),(2.0,[H2,('w','Head',Z,-5.0)]),(2.55,[])],2.55)
+clips['hair']=(hair,keep_T(hair))
+# twirl: anticipation, a sprung 360 on the root, upper body lags and the head spots the camera
+ARMS=[('arm','R',(-0.62,-0.74,0.26),(-0.42,-0.5,0.76),(-0.3,-0.4,0.86)),('arm','L',(0.62,-0.74,0.26),(0.42,-0.5,0.76),(0.3,-0.4,0.86))]
+root=J.index(g.idx['Root'])
+def spin_profile(n):
+    tgt=[]
+    for f in range(n):
+        t=f/FPS
+        if t<0.2: a=0.0
+        elif t<0.42: a=-14.0*ease((t-0.2)/0.22)
+        elif t<1.62: a=-14.0+374.0*ease((t-0.42)/1.2)
+        else: a=360.0
+        tgt.append(a)
+    w=2*np.pi*2.6; z=0.72; x=0.0; v=0.0; dt=1.0/(FPS*8); out=[]
+    for a in tgt:
+        for _ in range(8):
+            acc=w*w*(a-x)-2*z*w*v; v+=acc*dt; x+=v*dt
+        out.append(x)
+    return np.array(out)
+def twirl_post(R):
+    yaw=spin_profile(len(R)); vel=np.gradient(yaw)*FPS
+    out=R.copy()
+    for f in range(len(R)):
+        lag=float(np.clip(-0.045*vel[f],-14,14)); spot=float(np.clip(-0.11*vel[f],-38,38))
+        Rl=wrot(out[f],'Spine02',Y,lag); Rl=wrot(Rl,'Head',Y,spot)
+        Rl[root]=qmul(axang([0,1,0],yaw[f]),BR[g.idx['Root']])
+        out[f]=Rl
+    return out
+tw=gesture([(0,[]),(0.32,ARMS),(1.9,ARMS),(2.35,[])],2.35,0.45,twirl_post)
+clips['twirl']=(tw,keep_T(tw))
 # Root spin stored separately as a world yaw curve (applied by the writer to the Root's parent-space rotation)
-spin=np.array([360*ease(min(1,max(0,(f/FPS-0.25)/1.6))) for f in range(len(tw))])
+spin=np.zeros(len(tw))
 np.savez_compressed('/home/claude/anim/lia_clips.npz',joints=np.array([g.names[j] for j in J]),parents=np.array([J.index(g.parent[j]) if g.parent[j] in J else -1 for j in J]),
     bindT=np.array([BT[j] for j in J]),bindR=np.array([BR[j] for j in J]),ibm=g.ibm,twirl_spin=spin,
     **{f'{k}_R':v[0] for k,v in clips.items()},**{f'{k}_T':v[1] for k,v in clips.items()})
