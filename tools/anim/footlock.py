@@ -42,7 +42,9 @@ def main(path):
         for f in range(len(z['idle_R'])):
             Wf = fk(z['idle_R'][f], z['idle_T'][f]); Ms.append(np.linalg.inv(Wf[root])@Wf[idx[s+'_Foot']])
         Ms = np.array(Ms); M = np.eye(4); M[:3, 3] = Ms[:, :3, 3].mean(0)
-        U, _, Vt = np.linalg.svd(Ms[:, :3, :3].mean(0)); M[:3, :3] = U@Vt
+        # 3.27: feet point the way they were modelled (the idle's average turned them out like slippers)
+        Wr = np.linalg.inv(Wb[root])@Wb[idx[s+'_Foot']]
+        M[:3, :3] = Wr[:3, :3]/np.linalg.norm(Wr[:3, :3], axis=0)
         rest[s] = (M, )
     report = {}
     for clip in [k[:-2] for k in z if k.endswith('_R')]:

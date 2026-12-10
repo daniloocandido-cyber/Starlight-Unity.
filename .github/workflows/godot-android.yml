@@ -1,4 +1,4 @@
-name: Starlight Studio 3.26 - Planted feet, facial expressions
+name: Starlight Studio 3.27 - Natural feet and raised arms
 on:
   push:
     branches: [claude/starlight-3.10, claude/starlight-3.11, claude/starlight-3.12, claude/starlight-3.13, claude/starlight-3.14, claude/starlight-3.15, claude/starlight-3.16, claude/starlight-3.17, claude/starlight-3.18, claude/starlight-3.19, claude/starlight-3.20, claude/starlight-3.21]
@@ -233,8 +233,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.26.apk" 2>&1 | tee out/export.log
-          APK=out/Starlight-Studio-v3.26.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.27.apk" 2>&1 | tee out/export.log
+          APK=out/Starlight-Studio-v3.27.apk
           {
             set -x
             test -s "$APK"
@@ -250,14 +250,14 @@ jobs:
           cat out/export-checks.log
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.26-APK
-          path: out/Starlight-Studio-v3.26.apk
+          name: Starlight-Studio-3.27-APK
+          path: out/Starlight-Studio-v3.27.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.26-QA
+          name: Starlight-Studio-3.27-QA
           path: |
             out/*.log
             out/cartoon-cast-report.json
@@ -270,11 +270,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.26-build-${{ github.run_number }}"
+          TAG="v3.27-build-${{ github.run_number }}"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Starlight Studio 3.26 (build ${{ github.run_number }})" \
-            --notes "3.26: os pés da Lia ficam plantados no chão em todas as animações (acabou o deslizar), o corpo não gira mais sozinho, e ela ganhou expressões: sorri, levanta as sobrancelhas e abre um pouco a boca nos gestos (sorriso leve parada). Narinas sem o vermelho estranho. Instala por cima sem desinstalar." \
-            out/Starlight-Studio-v3.26.apk
+            --title "Starlight Studio 3.27 (build ${{ github.run_number }})" \
+            --notes "3.27: tênis apontando para a frente como no modelo (não ficam mais tortos/achatados), braços erguidos um pouco mais abertos no comemorar e no tchau para a axila não esticar. Mantém pés plantados e expressões da 3.26. Instala por cima sem desinstalar." \
+            out/Starlight-Studio-v3.27.apk
       - name: Push QA screenshots and logs to the qa-captures branch
         if: always()
         shell: bash
