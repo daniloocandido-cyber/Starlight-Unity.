@@ -108,21 +108,54 @@ def ik_arm(Rl,side,target,pole):
     x=(a_*a_-b_*b_+d*d)/(2*d); hh=np.sqrt(max(a_*a_-x*x,0)); p=np.asarray(pole,float); p=unit(p-np.dot(p,n)*n)
     E=S+n*x+p*hh
     return E-S,T-E
+# 3.21: anatomical elbow. The forearm only bends around the elbow hinge (no twist through the joint),
+# and the upper arm rolls so that hinge lies in the bend plane, like a real shoulder rotation.
+def _nrm3(M): U,_,Vt=np.linalg.svd(M[:3,:3]); return U@Vt
+HINGE={}
+for _side in 'RL':
+    ju=g.idx[_side+'_Upperarm']; jf=g.idx[_side+'_Forearm']
+    Ru0=_nrm3(np.linalg.inv(g.ibm[J.index(ju)])); Rf0=_nrm3(np.linalg.inv(g.ibm[J.index(jf)]))
+    u0=Ru0[:,1]; f0=Rf0[:,1]
+    h0=np.cross(u0,f0)
+    h0=unit(h0) if np.linalg.norm(h0)>0.05 else unit(np.cross(u0,[0,0,1]))
+    if np.dot(np.cross(h0,u0),[0,0,1])<0: h0=-h0          # positive bend = flexion toward the front
+    hl=Ru0.T@h0; hl=unit(hl-np.dot(hl,[0,1,0])*np.array([0,1,0]))
+    HINGE[_side]=(hl,Ru0.T@f0)
+def wrot3(Rl,bone):
+    W=fk({jj:Rl[k] for k,jj in enumerate(J)}); R=W[g.idx[bone]][:3,:3]; return R/np.linalg.norm(R,axis=0)
+def arm_hinge(Rl,side,u,f,wrist=0.0):
+    u=unit(u); f=unit(f); hl,f0l=HINGE[side]
+    Rp=wrot3(Rl,side+'_Clavicle')
+    h=np.cross(u,f)
+    if np.linalg.norm(h)<0.02:
+        h=wrot3(Rl,side+'_Upperarm')@hl
+    h=unit(h-np.dot(h,u)*u)
+    yl=np.array([0.0,1.0,0.0])
+    L=np.stack([hl,yl,np.cross(hl,yl)],1); Wm=np.stack([h,u,np.cross(h,u)],1)
+    Ru=Wm@L.T
+    out=Rl.copy(); out[J.index(g.idx[side+'_Upperarm'])]=m2q(Rp.T@Ru)
+    fl=Ru.T@f
+    def proj(v): v=v-np.dot(v,hl)*hl; return unit(v)
+    a0=proj(f0l); a1=proj(fl)
+    ang=np.degrees(np.arctan2(np.dot(np.cross(a0,a1),hl),np.dot(a0,a1)))
+    kf=J.index(g.idx[side+'_Forearm']); out[kf]=qmul(axang(hl,ang),BR[g.idx[side+'_Forearm']])
+    kh=J.index(g.idx[side+'_Hand']); out[kh]=qmul(axang([1,0,0],wrist),BR[g.idx[side+'_Hand']]) if wrist else BR[g.idx[side+'_Hand']].copy()
+    return out
 def pose(base,spec):
     Rl=base.copy()
     for item in spec:
         kind=item[0]
-        if kind=='arm':      # ('arm', side, upper_dir, fore_dir, hand_dir)
-            _,side,u,f,hnd=item
+        if kind=='arm':      # ('arm', side, upper_dir, fore_dir, wrist_degrees)
+            _,side,u,f,wr=item
             Rl=clavicle_follow(Rl,side,u)
-            Rl=aim(Rl,side+'_Upperarm',u); Rl=aim(Rl,side+'_Forearm',f); Rl=aim(Rl,side+'_Hand',hnd)
-        elif kind=='ik':     # ('ik', side, anchor_bone, offset, pole, hand_dir)
-            _,side,anchor,off,pole_,hnd=item
+            Rl=arm_hinge(Rl,side,u,f,wr)
+        elif kind=='ik':     # ('ik', side, anchor_bone, offset, pole, wrist_degrees)
+            _,side,anchor,off,pole_,wr=item
             tgt=bpos(Rl,anchor)+np.asarray(off,float)
             u,f=ik_arm(Rl,side,tgt,pole_)
             Rl=clavicle_follow(Rl,side,u)
             u,f=ik_arm(Rl,side,tgt,pole_)
-            Rl=aim(Rl,side+'_Upperarm',u); Rl=aim(Rl,side+'_Forearm',f); Rl=aim(Rl,side+'_Hand',hnd)
+            Rl=arm_hinge(Rl,side,u,f,wr)
         elif kind=='w':      # ('w', bone, axis, degrees) world-axis rotation of a bone (children follow)
             _,bone,axis,deg=item
             Rl=wrot(Rl,bone,axis,deg)
@@ -164,13 +197,13 @@ def gesture(keys,dur,settle=0.5,post=None):
 def keep_T(R): return np.tile(np.array([BT[j] for j in J]),(len(R),1,1))
 Y=[0,1,0]; Z=[0,0,1]; X=[1,0,0]
 # wave: arm up with the elbow out, the forearm swings, the hand flaps behind it (springs)
-UP=('arm','R',(-0.55,0.5,0.32),(-0.08,1,0.15),(-0.05,1,0.1))
-def wv(fx): return ('arm','R',(-0.55,0.5,0.32),(fx,1,0.18),(fx*1.15,1,0.1))
+UP=('arm','R',(-0.55,0.5,0.32),(-0.08,1,0.15),0.0)
+def wv(fx): return ('arm','R',(-0.55,0.5,0.32),(fx,1,0.18),0.0)
 lean=[('w','Spine02',Z,-3.0),('w','Head',Z,-7.0)]
 wave=gesture([(0,[]),(0.38,[UP]+lean),(0.62,[wv(-0.55)]+lean),(0.86,[wv(0.38)]+lean),(1.1,[wv(-0.55)]+lean),(1.34,[wv(0.38)]+lean),(1.58,[wv(-0.4)]+lean),(1.82,[UP]+lean),(2.25,[])],2.25)
 clips['wave']=(wave,keep_T(wave))
 # hand on hip, weight on one leg, head tilt: a fashion pose that breathes
-HIP=('ik','R','Pelvis',(-0.119,0.012,0.008),(-1,0.1,-0.55),(0.45,-0.75,0.35))
+HIP=('ik','R','Pelvis',(-0.119,0.012,0.008),(-1,0.1,-0.55),0.0)
 p1=[HIP,('w','Hip',Z,3.5),('w','Spine02',Z,-4.0),('w','Head',Z,-7.0),('w','NeckTwist02',Y,5.0)]
 p2=[HIP,('w','Hip',Z,4.5),('w','Spine02',Z,-4.5),('w','Head',Z,-3.5),('w','NeckTwist02',Y,11.0)]
 posec=gesture([(0,[]),(0.55,p1),(1.6,p2),(2.6,p1),(3.15,[])],3.15)
@@ -180,12 +213,14 @@ def lk(deg,tilt): return [('w','Spine02',Y,deg*0.18),('w','NeckTwist01',Y,deg*0.
 look=gesture([(0,[]),(0.55,lk(26,-3)),(1.25,lk(27,-2)),(1.95,lk(-22,2)),(2.6,lk(-23,1)),(3.1,[])],3.1)
 clips['look']=(look,keep_T(look))
 # fix the hair: hand to the side/back of the head, a stroke down, release
-H1=('ik','R','Head',(-0.091,0.038,-0.021),(-0.8,-1.0,0.35),(0.25,0.9,-0.35))
-H2=('ik','R','Head',(-0.111,-0.027,-0.026),(-0.8,-1.0,0.4),(0.15,0.95,-0.3))
-hair=gesture([(0,[]),(0.6,[H1,('w','Head',Z,-9.0),('w','NeckTwist02',Y,-6.0)]),(1.1,[H1,('w','Head',Z,-10.0),('w','NeckTwist02',Y,-7.0)]),(1.7,[H2,('w','Head',Z,-6.0),('w','NeckTwist02',Y,-4.0)]),(2.0,[H2,('w','Head',Z,-5.0)]),(2.55,[])],2.55)
+# run the fingers through the hair: wrist goes over the top of the head from front to back,
+# elbow raised out to the side (open elbow, no folding)
+H1=('ik','R','Head',(-0.058,0.098,-0.012),(-1,0.75,-0.1),0.0)
+H2=('ik','R','Head',(-0.034,0.086,-0.062),(-1,0.8,-0.2),0.0)
+hair=gesture([(0,[]),(0.62,[H1,('w','Head',Z,-8.0),('w','NeckTwist02',Y,-5.0)]),(1.0,[H1,('w','Head',Z,-9.0),('w','NeckTwist02',Y,-6.0),('w','Head',X,-3.0)]),(1.65,[H2,('w','Head',Z,-6.0),('w','Head',X,-6.0)]),(1.95,[H2,('w','Head',Z,-5.0),('w','Head',X,-5.0)]),(2.55,[])],2.55)
 clips['hair']=(hair,keep_T(hair))
 # twirl: anticipation, a sprung 360 on the root, upper body lags and the head spots the camera
-ARMS=[('arm','R',(-0.62,-0.74,0.26),(-0.42,-0.5,0.76),(-0.3,-0.4,0.86)),('arm','L',(0.62,-0.74,0.26),(0.42,-0.5,0.76),(0.3,-0.4,0.86))]
+ARMS=[('arm','R',(-0.62,-0.74,0.26),(-0.42,-0.5,0.76),0.0),('arm','L',(0.62,-0.74,0.26),(0.42,-0.5,0.76),0.0)]
 root=J.index(g.idx['Root'])
 def spin_profile(n):
     tgt=[]

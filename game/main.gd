@@ -1357,6 +1357,15 @@ func run_live_test():
             stage.set_blink(v)
             await get_tree().process_frame
             await _snap("8_blink_"+str(v))
+        stage.set_blink(0.0)
+        # Upper-body framing to check elbows and shoulders in the authored gestures.
+        stage.frame(r.size,0.05,1.75,0.5,30.0,true)
+        stage.showcase=false
+        for clip in ["hair","wave","pose"]:
+            stage.play_action(clip,0.0)
+            await get_tree().create_timer(0.95).timeout
+            await _snap("9_"+clip)
+            await get_tree().create_timer(2.4).timeout
     await get_tree().create_timer(1.8).timeout
     print("STARLIGHT_LIVE_PASS stage=",stage.actor," anim=",stage.anim_player.current_animation if stage.anim_player else "none"," coins=",core.coins())
     get_tree().quit(0)

@@ -1,7 +1,7 @@
-name: Starlight Studio 3.20 - Natural gestures, shoulders, blinking
+name: Starlight Studio 3.21 - Anatomical elbows
 on:
   push:
-    branches: [claude/starlight-3.10, claude/starlight-3.11, claude/starlight-3.12, claude/starlight-3.13, claude/starlight-3.14, claude/starlight-3.15, claude/starlight-3.16, claude/starlight-3.17, claude/starlight-3.18, claude/starlight-3.19, claude/starlight-3.20]
+    branches: [claude/starlight-3.10, claude/starlight-3.11, claude/starlight-3.12, claude/starlight-3.13, claude/starlight-3.14, claude/starlight-3.15, claude/starlight-3.16, claude/starlight-3.17, claude/starlight-3.18, claude/starlight-3.19, claude/starlight-3.20, claude/starlight-3.21]
     paths: ['game/**', 'tools/**', '.github/workflows/godot-android.yml']
   workflow_dispatch:
 permissions:
@@ -226,8 +226,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.20.apk" 2>&1 | tee out/export.log
-          APK=out/Starlight-Studio-v3.20.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.21.apk" 2>&1 | tee out/export.log
+          APK=out/Starlight-Studio-v3.21.apk
           {
             set -x
             test -s "$APK"
@@ -243,14 +243,14 @@ jobs:
           cat out/export-checks.log
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.20-APK
-          path: out/Starlight-Studio-v3.20.apk
+          name: Starlight-Studio-3.21-APK
+          path: out/Starlight-Studio-v3.21.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.20-QA
+          name: Starlight-Studio-3.21-QA
           path: |
             out/*.log
             out/cartoon-cast-report.json
@@ -263,11 +263,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.20-build-${{ github.run_number }}"
+          TAG="v3.21-build-${{ github.run_number }}"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Starlight Studio 3.20 (build ${{ github.run_number }})" \
-            --notes "3.20: Lia pisca os olhos, gestos refeitos por cima da parada natural (corpo continua respirando), ombro sobe junto com o braço, braço com atraso e mola (cotovelo e mão balançam e assentam), giro com preparação e cabeça que acompanha, blusa não é mais puxada pelo braço e pesos da pele suavizados no ombro e axila. Instale por cima da versão anterior." \
-            out/Starlight-Studio-v3.20.apk
+            --title "Starlight Studio 3.21 (build ${{ github.run_number }})" \
+            --notes "3.21: cotovelo anatômico (o antebraço só dobra no eixo do cotovelo, sem torcer, e o braço gira no ombro como de verdade), punho reto, gesto do cabelo refeito com a mão atrás da cabeça e o cotovelo aberto, sem cruzar o rosto. Mantém tudo da 3.20 (piscar, gestos naturais, ombros). Instale por cima da versão anterior." \
+            out/Starlight-Studio-v3.21.apk
       - name: Push QA screenshots and logs to the qa-captures branch
         if: always()
         shell: bash
