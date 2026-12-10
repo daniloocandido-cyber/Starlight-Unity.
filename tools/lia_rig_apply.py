@@ -105,12 +105,30 @@ def main(src, rig, out):
         sat = dd/(mx+1e-9)
         yn = (P[:, 1]-lo[1])/(hi[1]-lo[1])
         top_mask = ((hue > 0.90) | (hue < 0.015)) & (sat > 0.25) & (mx > 0.3) & (yn > 0.50) & (yn < 0.80)
-        hair_col = (hue < 0.09) & (sat > 0.55) & (mx < 0.5) & (yn > 0.6)
-        skin_col = (hue > 0.02) & (hue < 0.12) & (sat < 0.55) & (mx > 0.6)
-        # 3.22: vote over the 16 nearest surface points, so a dark texel on an arm seam is not "hair"
-        # and a bright highlight inside the hair is not "skin".
+        # 3.22: hair is judged per triangle from texels inside it (vertex UVs sit on island borders,
+        # where the atlas bleeds), then per vertex from the area of hair around it, then smoothed
+        # over the 16 nearest surface points so isolated texels never decide.
+        def classify(Cs):
+            cmx = Cs.max(-1); cdd = cmx-Cs.min(-1)+1e-9
+            ch = np.where(cmx == Cs[..., 0], ((Cs[..., 1]-Cs[..., 2])/cdd) % 6, np.where(cmx == Cs[..., 1], (Cs[..., 2]-Cs[..., 0])/cdd+2, (Cs[..., 0]-Cs[..., 1])/cdd+4))/6
+            cs = cdd/(cmx+1e-9)
+            return (ch < 0.09) & (cs > 0.55) & (cmx < 0.5), (ch > 0.02) & (ch < 0.12) & (cs < 0.55) & (cmx > 0.6)
+        bary = np.array([[1/3, 1/3, 1/3], [0.6, 0.2, 0.2], [0.2, 0.6, 0.2], [0.2, 0.2, 0.6]])
+        tuv = np.einsum('sk,tkc->tsc', bary, UV[I])
+        Ct = im[np.clip((tuv[..., 1]*hh).astype(int), 0, hh-1), np.clip((tuv[..., 0]*ww).astype(int), 0, ww-1)]
+        th, tsk = classify(Ct)
+        t_hair = (th.sum(1) >= 3).astype(float); t_skin = (tsk.sum(1) >= 3).astype(float)
+        area = np.linalg.norm(np.cross(P[I[:, 1]]-P[I[:, 0]], P[I[:, 2]]-P[I[:, 0]]), axis=1)+1e-12
+        hs = np.zeros(len(P)); ss = np.zeros(len(P)); aw = np.zeros(len(P))
+        for k in range(3):
+            np.add.at(hs, I[:, k], area*t_hair); np.add.at(ss, I[:, k], area*t_skin); np.add.at(aw, I[:, k], area)
+        key = np.round(P/(hi[1]-lo[1])*2e4).astype(np.int64)
+        _, wid = np.unique(key, axis=0, return_inverse=True); wid = wid.ravel()
+        for arr in (hs, ss, aw):
+            g = np.zeros(wid.max()+1); np.add.at(g, wid, arr); arr[:] = g[wid]
+        hs /= np.maximum(aw, 1e-12); ss /= np.maximum(aw, 1e-12)
         _, kn = cKDTree(P).query(P, k=16)
-        hair_mask = (hair_col[kn].mean(1) >= 0.5) & ~skin_col & (yn > 0.6)
+        hair_mask = (hs[kn].mean(1) >= 0.5) & (ss < 0.5) & (yn > 0.6)
     # 3.22: hair never follows the arms. Miora bound the hair over the shoulders to the clavicles and
     # upper arms, so raised arms dragged dark strands into the armpits. Hair now hangs from the head,
     # blending into the upper spine where it rests on the shoulders.
@@ -132,6 +150,15 @@ def main(src, rig, out):
         moved = acc[top_mask][:, arm].sum(1)*0.8
         sub = acc[top_mask]; sub[:, arm] *= 0.2; sub[:, cl] += moved*0.6; sub[:, sp] += moved*0.4; acc[top_mask] = sub
     acc = smooth_weights(acc, I, Q, z)
+    if hair_mask.any():
+        # The shoulder smoothing must not hand arm weight back to the hair.
+        acc[hair_mask] = 0.0
+        acc[hair_mask, names0.index('Head')] = a
+        acc[hair_mask, names0.index('Spine02')] = 1.0-a
+        near = np.zeros(len(P), bool)
+        for side in ('L', 'R'):
+            near |= np.linalg.norm(Q-jp[side+'_Upperarm'], axis=1) < 0.09
+        print('STARLIGHT_LIA_HAIR_SHOULDER', int((hair_mask & near).sum()), 'hair verts by the shoulders pinned to the head/spine')
     top = np.argsort(-acc, axis=1)[:, :4]; tw = np.take_along_axis(acc, top, 1); tw /= tw.sum(1, keepdims=True)
     # 3.22: alpha marks a slightly grown region around the top; the shader then picks the exact
     # fabric texels inside it by colour, so the garment edge follows the texture, not the triangles.
@@ -158,9 +185,6 @@ def main(src, rig, out):
                 cmx = C.max(1); cs = (cmx-C.min(1))/(cmx+1e-9)
                 skin = ring & (cmx > 0.5) & (cs > 0.2) & (cs < 0.65)
                 if skin.sum() > 8: lid = np.median(C[skin], 0)
-            near = r2 < 1.6
-            # Stored as the texture's own sRGB value: Godot linearises imported vertex colours like the albedo.
-            colors[near & front, 0:3] = np.round(np.clip(lid, 0, 1)*255).astype(np.uint8)
             print('STARLIGHT_LIA_LID', np.round(lid, 3))
         uv2[:, 0] = eye_r; uv2[:, 1] = eye_g
         print('STARLIGHT_LIA_EYES', int((eye_r > 0.25).sum()), 'eyelid verts')

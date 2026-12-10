@@ -254,6 +254,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          name: Starlight-Lia-Mesh
+          path: /tmp/lia_opt.glb
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
           name: Starlight-Studio-3.22-QA
           path: |
             out/*.log

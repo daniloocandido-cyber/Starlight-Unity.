@@ -11,9 +11,11 @@ uniform float top_mix : hint_range(0.0, 1.0) = 0.0;
 uniform float roughness_value : hint_range(0.0, 1.0) = 0.85;
 // Average colour of the original pink top, given as a colour so it is decoded exactly like the texture.
 uniform vec4 ref_color : source_color = vec4(0.85, 0.42, 0.48, 1.0);
-// 3.22: eyelids drawn over the painted eyes. UV2.x = eye opening, UV2.y = height inside it,
-// COLOR.rgb = the skin colour around that eye (taken from the texture).
+// 3.22: eyelids drawn over the painted eyes. UV2.x = 1 - r^2 of the eye ellipse, UV2.y = height inside it.
+// The lid colour is the skin measured around the eyes in the texture (STARLIGHT_LIA_LID in the rig log);
+// it is a source_color uniform so every renderer decodes it exactly like the albedo texture.
 uniform float blink : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 lid_color : source_color = vec4(0.888, 0.62, 0.508, 1.0);
 uniform vec4 lash_color : source_color = vec4(0.16, 0.07, 0.05, 1.0);
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -39,7 +41,7 @@ void fragment() {
 		float rest = 0.30 + 0.12 * u2;
 		float lash_at = max(edge, rest);
 		float cover = smoothstep(edge - 0.03, edge + 0.03, ev) * eye;
-		vec3 skin = COLOR.rgb;
+		vec3 skin = lid_color.rgb;
 		vec3 lid = skin * mix(0.9, 1.0, smoothstep(lash_at, lash_at + 0.3, ev));
 		col = mix(col, lid, cover);
 		float closed = smoothstep(0.7, 1.0, blink);

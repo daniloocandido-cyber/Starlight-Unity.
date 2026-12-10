@@ -8,3 +8,5 @@
 .sconsign.dblite
 *.os
 *.o
+__pycache__/
+*.pyc
