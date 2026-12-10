@@ -28,9 +28,27 @@ def main(src, dst, target):
     # Face (front of the head between chin and brows) stays almost at full resolution.
     face = (yn > 0.80) & (yn < 0.93) & (np.abs(xn) < 0.075) & (zn > 0.03)
     fine = np.where(face, 1.0, 0.0)
+    # 3.28: where two materials meet (top/skin, jeans/skin, top/jeans) the cells are fine too, so the
+    # neckline, armholes and waistband follow the painted edge instead of a saw-tooth of big triangles.
+    im = np.asarray(Image.open(io.BytesIO(tex['base'][0])).convert('RGB')).astype(np.float32)/255.0
+    th, tw = im.shape[:2]
+    Cv = im[np.clip((UV[:, 1]*th).astype(int), 0, th-1), np.clip((UV[:, 0]*tw).astype(int), 0, tw-1)]
+    lin = np.where(Cv <= 0.04045, Cv/12.92, ((Cv+0.055)/1.055)**2.4); rr = np.maximum(lin[:, 0], 0.02)
+    cls = np.zeros(len(P), np.int8)
+    cls[((lin[:, 2]-lin[:, 1])/rr > 0.015) & ((lin[:, 0]-lin[:, 2])/rr > 0.3)] = 1          # pink top
+    cls[(Cv[:, 2] > Cv[:, 0]+0.05) & (Cv[:, 2] > 0.35)] = 2                                     # jeans
+    e = np.concatenate([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]])
+    edge = e[(cls[e[:, 0]] != cls[e[:, 1]]) & (np.minimum(cls[e[:, 0]], cls[e[:, 1]]) >= 0) & ((cls[e[:, 0]] > 0) | (cls[e[:, 1]] > 0))]
+    border = np.zeros(len(P), bool); border[edge.ravel()] = True
+    border &= (yn > 0.4) & (yn < 0.76)          # garment edges on the torso only (not the shoes, hair, lips)
+    from scipy.spatial import cKDTree
+    bp = P[border]
+    if len(bp):
+        dd, _ = cKDTree(bp).query(P, k=1, distance_upper_bound=H*0.006)
+        fine = np.where(np.isfinite(dd) & (fine == 0), 0.5, fine)
     base = H/330
     for _ in range(10):
-        cell = np.where(fine > 0, base*0.28, base)
+        cell = np.where(fine >= 1, base*0.28, np.where(fine > 0, base*0.45, base))
         V, F, keep = cluster(P, I, cell)
         r = len(F)/target
         if 0.95 < r < 1.05: break
@@ -72,7 +90,7 @@ def main(src, dst, target):
     js = json.dumps(g, separators=(',', ':')).encode(); js += b' '*((-len(js)) % 4); buf += b'\0'*((-len(buf)) % 4)
     out = struct.pack('<III', 0x46546C67, 2, 28+len(js)+len(buf))+struct.pack('<II', len(js), 0x4E4F534A)+js+struct.pack('<II', len(buf), 0x004E4942)+buf
     open(dst, 'wb').write(out)
-    print('STARLIGHT_LIA_CLUSTER tris', len(idx), 'verts', len(pos), 'face_verts', int(face.sum()), 'MB', round(len(out)/1e6, 1))
+    print('STARLIGHT_LIA_CLUSTER tris', len(idx), 'verts', len(pos), 'face_verts', int(face.sum()), 'border_verts', int((fine == 0.5).sum()), 'MB', round(len(out)/1e6, 1))
 
 if __name__ == '__main__':
     main(sys.argv[1], sys.argv[2], int(sys.argv[3]))

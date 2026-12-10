@@ -72,6 +72,57 @@ def smooth_weights(acc, I, Q, z, iters=24, alpha=0.6):
     print('STARLIGHT_LIA_WEIGHT_SMOOTH', int((mask > 0).sum()), 'welded verts relaxed')
     return W[wid]
 
+def pad_texture(tex, source):
+    """3.28: the generator's atlas has gutters full of blurred bits of other islands (white specks,
+    dark dots). Any sample that lands a hair outside an island (seams, mipmaps, decimated UVs) showed
+    them as frayed edges on the neckline, armholes and waistband. Every texel no island uses now
+    takes the colour of the nearest texel that is used."""
+    from PIL import Image
+    from scipy.ndimage import binary_closing, distance_transform_edt
+    _, _, S_UV, S_I, _ = load(source)
+    im = np.asarray(Image.open(io.BytesIO(tex['base'][0])).convert('RGB')); h, w = im.shape[:2]
+    used = np.zeros((h, w), bool)
+    bary = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1/3, 1/3, 1/3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5],
+                     [0.6, 0.2, 0.2], [0.2, 0.6, 0.2], [0.2, 0.2, 0.6]])
+    for b in bary:
+        uv = (S_UV[S_I]*b[None, :, None]).sum(1)
+        used[np.clip((uv[:, 1]*h).astype(int), 0, h-1), np.clip((uv[:, 0]*w).astype(int), 0, w-1)] = True
+    used = binary_closing(used, iterations=2)
+    _, (iy, ix) = distance_transform_edt(~used, return_indices=True)
+    out = im[iy, ix]
+    buf = io.BytesIO(); Image.fromarray(out.astype(np.uint8)).save(buf, 'JPEG', quality=93)
+    tex = dict(tex); tex['base'] = (buf.getvalue(), 'image/jpeg')
+    print('STARLIGHT_LIA_PADDED', round(100*(1-used.mean()), 1), '% of the atlas was gutter')
+    return tex
+
+def smooth_hem(tex, UV, I, region_tris):
+    """3.28: the painted edge of the tank top is ragged (teeth of skin in the fabric and back), which
+    the recolouring made obvious. Inside the top's own triangles the fabric/skin border is smoothed:
+    texels are repainted to the side a blurred mask puts them on."""
+    from PIL import Image, ImageDraw
+    from scipy.ndimage import gaussian_filter
+    im = Image.open(io.BytesIO(tex['base'][0])).convert('RGB'); a = np.asarray(im).astype(np.float32)/255.0
+    h, w = a.shape[:2]
+    reg = Image.new('L', (w, h), 0); dr = ImageDraw.Draw(reg)
+    for t in region_tris:
+        dr.polygon([(float(UV[v, 0]*w), float(UV[v, 1]*h)) for v in I[t]], fill=255)
+    reg = np.asarray(reg) > 0
+    lin = np.where(a <= 0.04045, a/12.92, ((a+0.055)/1.055)**2.4); rr = np.maximum(lin[..., 0], 0.02)
+    fab = ((lin[..., 2]-lin[..., 1])/rr > 0.015) & ((lin[..., 0]-lin[..., 2])/rr > 0.3)
+    skin = (~fab) & (a.max(2) > 0.55) & ((a[..., 0]-a[..., 2]) > 0.2)
+    sm = gaussian_filter(fab.astype(np.float32), 2.5)
+    def local_mean(m):
+        num = np.stack([gaussian_filter(a[..., c]*m, 6) for c in range(3)], -1); den = gaussian_filter(m.astype(np.float32), 6)[..., None]
+        return num/np.maximum(den, 1e-4), den[..., 0]
+    fcol, fden = local_mean(fab); scol, sden = local_mean(skin)
+    to_fab = reg & ~fab & (sm > 0.5) & (fden > 0.05) & ~(a.max(2) < 0.25)
+    to_skin = reg & fab & (sm < 0.5) & (sden > 0.05)
+    a[to_fab] = fcol[to_fab]; a[to_skin] = scol[to_skin]
+    buf = io.BytesIO(); Image.fromarray(np.clip(a*255, 0, 255).astype(np.uint8)).save(buf, 'JPEG', quality=93)
+    tex = dict(tex); tex['base'] = (buf.getvalue(), 'image/jpeg')
+    print('STARLIGHT_LIA_HEM', int(to_fab.sum()), 'texels to fabric,', int(to_skin.sum()), 'to skin')
+    return tex
+
 def repair_uvs(P, N, UV, I, tex, source, eyes=None):
     # 3.22: mesh decimation leaves some triangles whose UVs straddle two islands of the atlas, so they
     # show a patch of the wrong texture (dark hair in the armpits and on the neck when the pose opens
@@ -251,6 +302,7 @@ def main(src, rig, out, source=None):
     if source and 'base' in tex:
         zz = np.load(rig)
         P, N, UV, I = repair_uvs(P, N, UV, I, tex, source, zz['eyes'] if 'eyes' in zz.files else None)
+        tex = pad_texture(tex, source)
     # 3.22: triangles wound against their own vertex normals are culled as back faces and leave
     # pin holes (the wall shows through the skin). Turn them to face outwards like their neighbours.
     fn = np.cross(P[I[:, 1]]-P[I[:, 0]], P[I[:, 2]]-P[I[:, 0]])
@@ -339,6 +391,7 @@ def main(src, rig, out, source=None):
     # fabric texels inside it by colour, so the garment edge follows the texture, not the triangles.
     _, kt = cKDTree(P).query(P, k=12)
     top_region = top_mask[kt].any(1)
+    if 'base' in tex and top_region.any(): tex = smooth_hem(tex, UV, I, np.nonzero(top_region[I].any(1))[0])
     colors = np.full((len(P), 4), 255, np.uint8); colors[top_region, 3] = 0
     uv2 = np.zeros((len(P), 2), np.float32)
     # 3.20: eyelids. R = inside an eye opening (soft edge), G = height inside the eye (0 bottom, 1 top).
