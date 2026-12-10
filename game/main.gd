@@ -1366,6 +1366,13 @@ func run_live_test():
             await get_tree().create_timer(0.95).timeout
             await _snap("9_"+clip)
             await get_tree().create_timer(2.4).timeout
+        # Both arms fully up: the hardest pose for the armpits.
+        stage.frame(r.size,0.05,1.75,0.5,30.0,true)
+        stage.play_action("cheer",0.0)
+        for k in range(4):
+            await get_tree().create_timer(0.4).timeout
+            await _snap("10_cheer_"+str(k))
+        await get_tree().create_timer(2.0).timeout
     await get_tree().create_timer(1.8).timeout
     print("STARLIGHT_LIVE_PASS stage=",stage.actor," anim=",stage.anim_player.current_animation if stage.anim_player else "none"," coins=",core.coins())
     get_tree().quit(0)

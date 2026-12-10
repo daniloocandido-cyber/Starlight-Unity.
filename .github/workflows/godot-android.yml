@@ -93,8 +93,9 @@ jobs:
             grep -q STARLIGHT_CAST_OPTIMIZED out/optimize-$who.log
           done
           # Lia: Hunyuan3D model, optimized here and skinned with the Miora skeleton in the next step
-          blender -b --python-exit-code 1 --python tools/optimize_cast.py -- tools/cast/hunyuan/lia.glb /tmp/lia_opt.glb 180000 2>&1 | tee out/optimize-lia.log
-          grep -q STARLIGHT_CAST_OPTIMIZED out/optimize-lia.log
+          pip install --quiet scipy==1.15.3
+          python tools/decimate_cluster.py tools/cast/hunyuan/lia.glb /tmp/lia_opt.glb 200000 2>&1 | tee out/optimize-lia.log
+          grep -q STARLIGHT_LIA_CLUSTER out/optimize-lia.log
           ls -la game/art/characters
           python tools/finish_icons.py 2>&1 | tee out/icons.log
           grep -q STARLIGHT_ICON_PASS out/icons.log

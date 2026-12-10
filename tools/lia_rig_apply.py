@@ -49,7 +49,7 @@ def load(path):
         if 'normalTexture' in mat: tex['normal'] = image(mat['normalTexture']['index'])
     return P, N, np.concatenate(UV), np.concatenate(I), tex
 
-def smooth_weights(acc, I, Q, z, iters=14, alpha=0.6):
+def smooth_weights(acc, I, Q, z, iters=24, alpha=0.6):
     # 3.20: relax skin weights around shoulders/armpits and elbows over the mesh surface.
     # Vertices split at UV seams are welded first so both sides of a seam move together.
     from scipy.sparse import coo_matrix, diags
@@ -64,7 +64,7 @@ def smooth_weights(acc, I, Q, z, iters=14, alpha=0.6):
     M = diags(1.0/np.maximum(np.asarray(A.sum(1)).ravel(), 1))@A
     names = [str(x) for x in z['joints']]; joint_pos = {nm: np.linalg.inv(z['ibm'][k])[:3, 3] for k, nm in enumerate(names)}
     mask = np.zeros(nw)
-    for nm, radius in (('R_Upperarm', 0.085), ('L_Upperarm', 0.085), ('R_Forearm', 0.045), ('L_Forearm', 0.045)):
+    for nm, radius in (('R_Upperarm', 0.11), ('L_Upperarm', 0.11), ('R_Forearm', 0.045), ('L_Forearm', 0.045)):
         if nm in joint_pos:
             d = np.linalg.norm(WP-joint_pos[nm], axis=1); mask = np.maximum(mask, np.clip(1.0-d/radius, 0.0, 1.0))
     a = (alpha*np.sqrt(mask))[:, None]

@@ -51,6 +51,11 @@ void fragment() {
 		lash *= 1.0 - smoothstep(0.55, 1.0, u2) * 0.6 * closed;
 		col = mix(col, lash_color.rgb, lash * 0.9);
 	}
+	if (!FRONT_FACING) {
+		// A fold seen from behind (armpit or neck skin in a wide pose) is shown as skin, never as the
+		// garment, the hair or the texture's hidden side.
+		col = lid_color.rgb * 0.9;
+	}
 	ALBEDO = col;
 	ROUGHNESS = roughness_value;
 	METALLIC = 0.0;
