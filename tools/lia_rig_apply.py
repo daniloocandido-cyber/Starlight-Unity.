@@ -74,6 +74,12 @@ def smooth_weights(acc, I, Q, z, iters=14, alpha=0.6):
 
 def main(src, rig, out):
     P, N, UV, I, tex = load(src)
+    # 3.22: triangles wound against their own vertex normals are culled as back faces and leave
+    # pin holes (the wall shows through the skin). Turn them to face outwards like their neighbours.
+    fn = np.cross(P[I[:, 1]]-P[I[:, 0]], P[I[:, 2]]-P[I[:, 0]])
+    inv = (fn*N[I].sum(1)).sum(1) < 0
+    I = I.copy(); I[inv] = I[inv][:, [0, 2, 1]]
+    print('STARLIGHT_LIA_FLIPPED', int(inv.sum()), 'of', len(I), 'triangles turned outwards')
     z = np.load(rig)
     S = z['src_pos'].astype(float)
     # Map the Hunyuan mesh into Miora's normalized space (height 1, centred, feet at 0).
@@ -88,7 +94,7 @@ def main(src, rig, out):
     for k in range(4):
         for m in range(4): np.add.at(acc, (np.arange(len(Q)), J[nn[:, k], m]), w[:, k]*Wt[nn[:, k], m])
     # 3.19: mark the pink top so the wardrobe can recolour it (vertex alpha 0 = top).
-    top_mask = np.zeros(len(P), bool)
+    top_mask = np.zeros(len(P), bool); hair_mask = np.zeros(len(P), bool); C = None
     if 'base' in tex:
         from PIL import Image
         im = np.asarray(Image.open(io.BytesIO(tex['base'][0])).convert('RGB')).astype(float)/255.0
@@ -99,6 +105,24 @@ def main(src, rig, out):
         sat = dd/(mx+1e-9)
         yn = (P[:, 1]-lo[1])/(hi[1]-lo[1])
         top_mask = ((hue > 0.90) | (hue < 0.015)) & (sat > 0.25) & (mx > 0.3) & (yn > 0.50) & (yn < 0.80)
+        hair_col = (hue < 0.09) & (sat > 0.55) & (mx < 0.5) & (yn > 0.6)
+        skin_col = (hue > 0.02) & (hue < 0.12) & (sat < 0.55) & (mx > 0.6)
+        # 3.22: vote over the 16 nearest surface points, so a dark texel on an arm seam is not "hair"
+        # and a bright highlight inside the hair is not "skin".
+        _, kn = cKDTree(P).query(P, k=16)
+        hair_mask = (hair_col[kn].mean(1) >= 0.5) & ~skin_col & (yn > 0.6)
+    # 3.22: hair never follows the arms. Miora bound the hair over the shoulders to the clavicles and
+    # upper arms, so raised arms dragged dark strands into the armpits. Hair now hangs from the head,
+    # blending into the upper spine where it rests on the shoulders.
+    names0 = [str(x) for x in z['joints']]
+    jp = {nm: np.linalg.inv(z['ibm'][k])[:3, 3] for k, nm in enumerate(names0)}
+    if hair_mask.any():
+        neck_y = jp['NeckTwist01'][1]
+        a = np.clip((Q[hair_mask, 1]-(neck_y-0.035))/0.08, 0.0, 1.0); a = a*a*(3-2*a)
+        acc[hair_mask] = 0.0
+        acc[hair_mask, names0.index('Head')] = a
+        acc[hair_mask, names0.index('Spine02')] = 1.0-a
+    print('STARLIGHT_LIA_HAIR', int(hair_mask.sum()), 'hair verts off the arms')
     # 3.20: the tank top belongs to the torso. Arm bones keep only a little influence on it,
     # the rest goes to the clavicle and upper spine, so raised arms no longer drag the fabric.
     names = [str(x) for x in z['joints']]
@@ -109,20 +133,37 @@ def main(src, rig, out):
         sub = acc[top_mask]; sub[:, arm] *= 0.2; sub[:, cl] += moved*0.6; sub[:, sp] += moved*0.4; acc[top_mask] = sub
     acc = smooth_weights(acc, I, Q, z)
     top = np.argsort(-acc, axis=1)[:, :4]; tw = np.take_along_axis(acc, top, 1); tw /= tw.sum(1, keepdims=True)
-    colors = np.full((len(P), 4), 255, np.uint8); colors[top_mask, 3] = 0
-    colors[:, 0] = 0; colors[:, 1] = 0; colors[:, 2] = 0
+    # 3.22: alpha marks a slightly grown region around the top; the shader then picks the exact
+    # fabric texels inside it by colour, so the garment edge follows the texture, not the triangles.
+    _, kt = cKDTree(P).query(P, k=12)
+    top_region = top_mask[kt].any(1)
+    colors = np.full((len(P), 4), 255, np.uint8); colors[top_region, 3] = 0
+    uv2 = np.zeros((len(P), 2), np.float32)
     # 3.20: eyelids. R = inside an eye opening (soft edge), G = height inside the eye (0 bottom, 1 top).
     if 'eyes' in z.files:
         Hh = hi[1]-lo[1]; Nn = np.c_[(P[:, 0]-(lo[0]+hi[0])/2)/Hh, (P[:, 1]-lo[1])/Hh, (P[:, 2]-(lo[2]+hi[2])/2)/Hh]
-        eye_r = np.zeros(len(P)); eye_g = np.zeros(len(P))
+        eye_r = np.full(len(P), -1.0); eye_g = np.zeros(len(P))
         for row in z['eyes']:
             ex, ey, ez, rx, ry = row[:5]; ry_low = row[8] if len(row) > 8 else ry
             u = (Nn[:, 0]-ex)/rx; dy = Nn[:, 1]-ey; v = np.where(dy > 0, dy/ry, dy/ry_low)
-            inside = np.clip((1.0-(u*u+v*v))*3.0, 0.0, 1.0)*(Nn[:, 2] > ez-0.03)
+            r2 = u*u+v*v; front = Nn[:, 2] > ez-0.03
+            # 3.22: keep 1-r2 unclamped (the shader rebuilds the horizontal position from it).
+            inside = np.where(front, np.clip(1.0-r2, -1.0, 1.0), -1.0)
             pick = inside > eye_r
             eye_r[pick] = inside[pick]; eye_g[pick] = np.clip((v[pick]+1.0)/2.0, 0.0, 1.0)
-        colors[:, 0] = np.round(eye_r*255).astype(np.uint8); colors[:, 1] = np.round(eye_g*255).astype(np.uint8)
-        print('STARLIGHT_LIA_EYES', int((eye_r > 0.5).sum()), 'eyelid verts')
+            # Lid colour = the real skin around this eye in the texture (above and to the sides).
+            lid = np.array([0.86, 0.6, 0.48])
+            if C is not None:
+                ring = front & (r2 > 1.25) & (r2 < 2.6) & (v > -0.3)
+                cmx = C.max(1); cs = (cmx-C.min(1))/(cmx+1e-9)
+                skin = ring & (cmx > 0.5) & (cs > 0.2) & (cs < 0.65)
+                if skin.sum() > 8: lid = np.median(C[skin], 0)
+            near = r2 < 1.6
+            # Stored as the texture's own sRGB value: Godot linearises imported vertex colours like the albedo.
+            colors[near & front, 0:3] = np.round(np.clip(lid, 0, 1)*255).astype(np.uint8)
+            print('STARLIGHT_LIA_LID', np.round(lid, 3))
+        uv2[:, 0] = eye_r; uv2[:, 1] = eye_g
+        print('STARLIGHT_LIA_EYES', int((eye_r > 0.25).sum()), 'eyelid verts')
     print('STARLIGHT_LIA_TOP_MASK', int(top_mask.sum()), 'verts')
     print('STARLIGHT_LIA_TRANSFER verts', len(Q), 'tris', len(I), 'scale', round(s, 4), 'median_dist_mm', round(float(np.median(d[:, 0]))*1000, 2))
     blobs = []; views = []; accessors = []
@@ -139,6 +180,7 @@ def main(src, rig, out):
     a_j = addacc(top.astype(np.uint8), 5121, 'VEC4', 34962)
     a_w = addacc(tw.astype(np.float32), 5126, 'VEC4', 34962)
     a_c = addacc(colors, 5121, 'VEC4', 34962)
+    a_uv2 = addacc(uv2, 5126, 'VEC2', 34962)
     accessors[a_c]['normalized'] = True
     a_i = addacc(I.reshape(-1).astype(np.uint32), 5125, 'SCALAR', 34963)
     ibm = z['ibm'].transpose(0, 2, 1).reshape(-1, 16).astype(np.float32)
@@ -175,7 +217,7 @@ def main(src, rig, out):
     for k, data in enumerate(blobs):
         buf += b'\0'*((-len(buf)) % 4); views[k]['byteOffset'] = len(buf); buf += data
     buf += b'\0'*((-len(buf)) % 4)
-    prim = {'attributes': {'POSITION': a_pos, 'NORMAL': a_nor, 'TEXCOORD_0': a_uv, 'JOINTS_0': a_j, 'WEIGHTS_0': a_w, 'COLOR_0': a_c}, 'indices': a_i, 'material': 0}
+    prim = {'attributes': {'POSITION': a_pos, 'NORMAL': a_nor, 'TEXCOORD_0': a_uv, 'JOINTS_0': a_j, 'WEIGHTS_0': a_w, 'COLOR_0': a_c, 'TEXCOORD_1': a_uv2}, 'indices': a_i, 'material': 0}
     g = {'asset': {'version': '2.0', 'generator': 'starlight-lia-rig'}, 'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': nodes,
          'meshes': [{'name': 'lia', 'primitives': [prim]}], 'skins': [{'joints': [jnode[k] for k in range(len(names))], 'inverseBindMatrices': a_ibm, 'skeleton': jnode[int(np.nonzero(parents < 0)[0][0])]}],
          'materials': [material], 'textures': textures, 'images': images, 'samplers': [{'magFilter': 9729, 'minFilter': 9987}],

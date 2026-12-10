@@ -1,4 +1,4 @@
-name: Starlight Studio 3.21 - Anatomical elbows
+name: Starlight Studio 3.22 - Clean skin, real eyelids
 on:
   push:
     branches: [claude/starlight-3.10, claude/starlight-3.11, claude/starlight-3.12, claude/starlight-3.13, claude/starlight-3.14, claude/starlight-3.15, claude/starlight-3.16, claude/starlight-3.17, claude/starlight-3.18, claude/starlight-3.19, claude/starlight-3.20, claude/starlight-3.21]
@@ -119,6 +119,8 @@ jobs:
           python tools/lia_rig_apply.py /tmp/lia_opt.glb tools/cast/lia_rig.npz game/art/characters/lia3d.glb | tee out/lia-rig.log
           grep -q STARLIGHT_LIA_RIG_PASS out/lia-rig.log
           grep -q STARLIGHT_LIA_EYES out/lia-rig.log
+          grep -q STARLIGHT_LIA_HAIR out/lia-rig.log
+          grep -q STARLIGHT_LIA_FLIPPED out/lia-rig.log
           grep -q STARLIGHT_LIA_WEIGHT_SMOOTH out/lia-rig.log
           printf '%s\n' 'Lia, Bianca and Helena: generated with Tencent Hunyuan3D.' 'Lia skeleton, Clap and Cheer clips: Tencent Miora auto-rigging; idle retargeted from Miora; wave and twirl authored in tools.' > game/art/characters/cast_LICENSE.txt
           python - <<'PY'
@@ -222,12 +224,14 @@ jobs:
             test -s "out/screens/$n.png"
           done
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/render.log; then exit 1; fi
+          # 3.22: close-ups of the real phone mesh (eyelids, raised arms) for the qa-captures branch.
+          timeout 300 xvfb-run -a -s '-screen 0 900x1600x24' godot --path game --rendering-driver vulkan --rendering-method mobile --resolution 720x1280 -- --qa-live --capture 2>&1 | tee out/live.log || true
       - name: Export signed Android APK
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.21.apk" 2>&1 | tee out/export.log
-          APK=out/Starlight-Studio-v3.21.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.22.apk" 2>&1 | tee out/export.log
+          APK=out/Starlight-Studio-v3.22.apk
           {
             set -x
             test -s "$APK"
@@ -243,14 +247,14 @@ jobs:
           cat out/export-checks.log
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.21-APK
-          path: out/Starlight-Studio-v3.21.apk
+          name: Starlight-Studio-3.22-APK
+          path: out/Starlight-Studio-v3.22.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.21-QA
+          name: Starlight-Studio-3.22-QA
           path: |
             out/*.log
             out/cartoon-cast-report.json
@@ -263,11 +267,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.21-build-${{ github.run_number }}"
+          TAG="v3.22-build-${{ github.run_number }}"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Starlight Studio 3.21 (build ${{ github.run_number }})" \
-            --notes "3.21: cotovelo anatômico (o antebraço só dobra no eixo do cotovelo, sem torcer, e o braço gira no ombro como de verdade), punho reto, gesto do cabelo refeito com a mão atrás da cabeça e o cotovelo aberto, sem cruzar o rosto. Mantém tudo da 3.20 (piscar, gestos naturais, ombros). Instale por cima da versão anterior." \
-            out/Starlight-Studio-v3.21.apk
+            --title "Starlight Studio 3.22 (build ${{ github.run_number }})" \
+            --notes "3.22: cabelo não gruda mais nas axilas quando a Lia levanta os braços (o cabelo agora segue só a cabeça), pele sem furinhos nem riscos escuros (triângulos virados corrigidos), olhos fechando de verdade: pálpebra da cor exata da pele e cílios em arco, a regata trocando de cor com a borda limpa seguindo o tecido. Esta versão instala por cima da 3.21 sem desinstalar." \
+            out/Starlight-Studio-v3.22.apk
       - name: Push QA screenshots and logs to the qa-captures branch
         if: always()
         shell: bash

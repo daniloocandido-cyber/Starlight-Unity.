@@ -1361,7 +1361,7 @@ func run_live_test():
         # Upper-body framing to check elbows and shoulders in the authored gestures.
         stage.frame(r.size,0.05,1.75,0.5,30.0,true)
         stage.showcase=false
-        for clip in ["hair","wave","pose"]:
+        for clip in ["hair","cheer","wave","pose"]:
             stage.play_action(clip,0.0)
             await get_tree().create_timer(0.95).timeout
             await _snap("9_"+clip)

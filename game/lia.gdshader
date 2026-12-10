@@ -11,28 +11,40 @@ uniform float top_mix : hint_range(0.0, 1.0) = 0.0;
 uniform float roughness_value : hint_range(0.0, 1.0) = 0.85;
 // Average colour of the original pink top, given as a colour so it is decoded exactly like the texture.
 uniform vec4 ref_color : source_color = vec4(0.85, 0.42, 0.48, 1.0);
-// 3.20: eyelids drawn over the painted eyes. COLOR.r = eye opening, COLOR.g = height inside it.
+// 3.22: eyelids drawn over the painted eyes. UV2.x = eye opening, UV2.y = height inside it,
+// COLOR.rgb = the skin colour around that eye (taken from the texture).
 uniform float blink : hint_range(0.0, 1.0) = 0.0;
-uniform vec4 lid_color : source_color = vec4(0.885, 0.614, 0.494, 1.0);
 uniform vec4 lash_color : source_color = vec4(0.16, 0.07, 0.05, 1.0);
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
 void fragment() {
 	vec3 base = texture(albedo_tex, UV).rgb;
-	float m = clamp((1.0 - COLOR.a) * top_mix, 0.0, 1.0);
+	// Fabric texels of the pink top: blue above green and red well above blue (skin, hair and jeans fail).
+	float rr = max(base.r, 0.02);
+	float fabric = smoothstep(0.005, 0.025, (base.b - base.g) / rr) * smoothstep(0.2, 0.4, (base.r - base.b) / rr);
+	float m = clamp((1.0 - COLOR.a) * top_mix * fabric, 0.0, 1.0);
 	float shade = clamp(dot(base, LUMA) / max(dot(ref_color.rgb, LUMA), 0.02), 0.2, 1.8);
 	vec3 col = mix(base, top_color.rgb * shade, m);
-	if (blink > 0.001) {
-		float eye = smoothstep(0.3, 0.7, COLOR.r);
-		float edge = 1.0 - blink * 0.97;
-		float cover = smoothstep(edge - 0.03, edge + 0.03, COLOR.g) * eye;
-		vec3 lid = lid_color.rgb * mix(0.8, 1.0, smoothstep(edge, edge + 0.4, COLOR.g));
+	if (blink > 0.001 && UV2.x > -0.5) {
+		// UV2.x = 1 - r^2 inside the eye ellipse, UV2.y = height in it (0 bottom, 1 top).
+		float ev = UV2.y;
+		float v = ev * 2.0 - 1.0;
+		float u2 = clamp(1.0 - UV2.x - v * v, 0.0, 1.0);  // squared sideways distance from the eye centre
+		float inside = clamp(UV2.x * 3.0, 0.0, 1.0);
+		// Wide soft coverage at the sides and bottom (white corners), tight at the top (brow).
+		float eye = mix(smoothstep(0.0, 0.45, inside), smoothstep(0.25, 0.75, inside), smoothstep(0.55, 0.8, ev));
+		// The upper lid comes down; once closed, the lash line rests on a soft downward arc.
+		float edge = 1.0 - blink * 1.04;
+		float rest = 0.30 + 0.12 * u2;
+		float lash_at = max(edge, rest);
+		float cover = smoothstep(edge - 0.03, edge + 0.03, ev) * eye;
+		vec3 skin = COLOR.rgb;
+		vec3 lid = skin * mix(0.9, 1.0, smoothstep(lash_at, lash_at + 0.3, ev));
 		col = mix(col, lid, cover);
-		float lash = (1.0 - smoothstep(0.0, 0.075, abs(COLOR.g - edge))) * eye;
-		// Closed: the lashes meet in a soft curve across the lower third of the eye.
-		float closed = smoothstep(0.75, 1.0, blink);
-		lash = max(lash, (1.0 - smoothstep(0.0, 0.09, abs(COLOR.g - 0.3))) * eye * closed);
+		float closed = smoothstep(0.7, 1.0, blink);
+		float lash = (1.0 - smoothstep(0.0, 0.06, abs(ev - lash_at))) * smoothstep(0.3, 0.8, inside) * smoothstep(0.0, 0.25, blink);
+		lash *= 1.0 - smoothstep(0.55, 1.0, u2) * 0.6 * closed;
 		col = mix(col, lash_color.rgb, lash * 0.9);
 	}
 	ALBEDO = col;
