@@ -470,7 +470,8 @@ func spin(delta: float):
 func _process(delta: float):
     elapsed+=delta
     if not is_instance_valid(avatar):return
-    if auto_spin:target_yaw=.10+sway*sin(elapsed*.46)
+    # 3.26: no idle turning of the whole body: turning the model spun her feet on the floor (sliding).
+    if auto_spin:target_yaw=.10
     yaw=lerpf(yaw,target_yaw,minf(1.0,delta*5))
     avatar.rotation.y=yaw
     if camera and (cam_pos.distance_squared_to(cam_target_pos)>1e-7 or absf(cam_fov-cam_target_fov)>0.001):

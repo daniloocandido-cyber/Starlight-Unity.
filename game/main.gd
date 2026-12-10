@@ -1373,6 +1373,14 @@ func run_live_test():
             await get_tree().create_timer(0.4).timeout
             await _snap("10_cheer_"+str(k))
         await get_tree().create_timer(2.0).timeout
+        # Face close-ups at the peak of each expression.
+        stage.frame(r.size,0.12,3.1,0.5,30.0,true)
+        await _snap("11_face_idle")
+        for clip in ["cheer","look","wave"]:
+            stage.play_action(clip,0.0)
+            await get_tree().create_timer(0.9).timeout
+            await _snap("11_face_"+clip)
+            await get_tree().create_timer(2.6).timeout
     await get_tree().create_timer(1.8).timeout
     print("STARLIGHT_LIVE_PASS stage=",stage.actor," anim=",stage.anim_player.current_animation if stage.anim_player else "none"," coins=",core.coins())
     get_tree().quit(0)

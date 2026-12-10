@@ -143,6 +143,109 @@ def hair_weights(H, jp, names, nj, eyes=None):
         W[on, names.index(sd+'_Clavicle')] = (low*side)[on]
     return W
 
+FACE_CLIPS = ('idle', 'idle2', 'clap', 'cheer', 'wave', 'twirl', 'pose', 'look', 'hair')
+# 3.26: expressions per clip: (smile, brows up, mouth open) at the peak of the gesture.
+FACE_PEAK = {'clap': (1.0, 0.5, 0.6), 'cheer': (1.0, 0.9, 1.0), 'wave': (0.95, 0.6, 0.35), 'twirl': (1.0, 0.5, 0.7),
+             'pose': (0.8, 0.25, 0.0), 'look': (0.45, 0.85, 0.15), 'hair': (0.75, 0.35, 0.1)}
+
+def shade_nostrils(tex, P, UV, I, z, lo, hi):
+    """3.26: the generator painted the inside of the nostrils blood red; seen from below (chin up)
+    it read as drips. Those texels become a soft skin shadow."""
+    from PIL import Image, ImageDraw
+    im = Image.open(io.BytesIO(tex['base'][0])).convert('RGB'); a = np.asarray(im).astype(np.float32)/255.0
+    h, w = a.shape[:2]
+    Hh = hi[1]-lo[1]; c = P[I].mean(1)
+    Nn = np.c_[(c[:, 0]-(lo[0]+hi[0])/2)/Hh, (c[:, 1]-lo[1])/Hh, (c[:, 2]-(lo[2]+hi[2])/2)/Hh]
+    eyes = z['eyes']; ex = float(eyes[:, 0].mean()); ey = float(eyes[:, 1].mean()); ez = float(eyes[:, 2].mean())
+    sel = np.nonzero((np.abs(Nn[:, 0]-ex) < 0.022) & (Nn[:, 1] > ey-0.048) & (Nn[:, 1] < ey-0.018) & (Nn[:, 2] > ez-0.005))[0]
+    mask = Image.new('L', (w, h), 0); dr = ImageDraw.Draw(mask)
+    for t in sel:
+        dr.polygon([(float(UV[v, 0]*w), float(UV[v, 1]*h)) for v in I[t]], fill=255)
+    m = np.asarray(mask) > 0
+    mx = a.max(2); red = m & ((a[..., 0]-a[..., 1]) > 0.28) & (mx < 0.75)
+    skin = np.array([0.886, 0.62, 0.5])
+    shadow = skin*0.74
+    # keep the texel's own darkness, take the colour of shaded skin
+    lum = a[red]@np.array([0.3, 0.59, 0.11])
+    a[red] = shadow*np.clip(lum/0.35, 0.55, 1.05)[:, None]
+    out = io.BytesIO(); Image.fromarray(np.clip(a*255, 0, 255).astype(np.uint8)).save(out, 'JPEG', quality=92)
+    tex = dict(tex); tex['base'] = (out.getvalue(), 'image/jpeg')
+    print('STARLIGHT_LIA_NOSTRILS', int(red.sum()), 'texels shaded')
+    return tex
+
+def add_face_rig(z, acc, P, Q, C, lo, hi, S):
+    """3.26: six face bones under the Head (mouth corners, brows, jaw) found from the painted face,
+    skinned with soft falloffs, and expression curves written into every clip."""
+    if C is None or 'eyes' not in z: return acc
+    names = [str(x) for x in z['joints']]; head = names.index('Head')
+    Hh = hi[1]-lo[1]; Nn = np.c_[(P[:, 0]-(lo[0]+hi[0])/2)/Hh, (P[:, 1]-lo[1])/Hh, (P[:, 2]-(lo[2]+hi[2])/2)/Hh]
+    eyes = z['eyes']; ex = float(eyes[:, 0].mean()); ey = float(eyes[:, 1].mean()); ez = float(eyes[:, 2].mean())
+    mx = C.max(1); sat = (mx-C.min(1))/(mx+1e-9); front = Nn[:, 2] > ez-0.02
+    lips = front & (np.abs(Nn[:, 0]-ex) < 0.034) & (Nn[:, 1] > ey-0.075) & (Nn[:, 1] < ey-0.042) & ((C[:, 0]-C[:, 1]) > 0.33) & (sat > 0.35)
+    if lips.sum() < 50: print('STARLIGHT_LIA_FACE skipped (lips not found)'); return acc
+    L = Nn[lips]; xl, xr = np.percentile(L[:, 0], [2, 98]); my = float(np.median(L[:, 1]))
+    def edge_y(x0): m = np.abs(L[:, 0]-x0) < 0.004; return float(np.median(L[m, 1])) if m.sum() > 3 else my
+    def surf(x0, y0):
+        m = front & (np.abs(Nn[:, 0]-x0) < 0.004) & (np.abs(Nn[:, 1]-y0) < 0.004)
+        return float(Nn[m, 2].max()) if m.any() else ez+0.01
+    marks = {'Mouth_R': (xl, edge_y(xl)), 'Mouth_L': (xr, edge_y(xr)), 'Jaw': ((xl+xr)/2, my-0.004)}
+    brow = front & (Nn[:, 1] > ey+0.012) & (Nn[:, 1] < ey+0.045) & (mx < 0.45)
+    for nm, row in (('Brow_R', eyes[int(np.argmin(eyes[:, 0]))]), ('Brow_L', eyes[int(np.argmax(eyes[:, 0]))])):
+        b = brow & (np.abs(Nn[:, 0]-row[0]) < 0.026)
+        bc = Nn[b].mean(0) if b.sum() > 20 else np.array([row[0], row[1]+0.025, row[2]])
+        marks[nm] = (float(bc[0]), float(bc[1]))
+    sH = S[:, 1].max()-S[:, 1].min(); sc = (S.min(0)+S.max(0))/2; off = np.array([sc[0], S[:, 1].min(), sc[2]])
+    def toQ(n): return np.asarray(n)*sH+off
+    Wh = np.linalg.inv(z['ibm'][head]).astype(float); Rh = Wh[:3, :3]/np.linalg.norm(Wh[:3, :3], axis=0)
+    nj0 = len(names); new = ['Mouth_R', 'Mouth_L', 'Brow_R', 'Brow_L', 'Jaw']
+    wcols = np.zeros((len(P), len(new)))
+    for k, nm in enumerate(new):
+        x0, y0 = marks[nm]
+        dx = Nn[:, 0]-x0; dy = Nn[:, 1]-y0
+        if nm.startswith('Mouth'):
+            w = np.exp(-(dx*dx+dy*dy)/(2*0.0095**2))
+        elif nm.startswith('Brow'):
+            w = np.exp(-(dx*dx/(2*0.017**2)+dy*dy/(2*0.009**2)))
+            w *= np.clip((Nn[:, 1]-(y0-0.012))/0.008, 0, 1)        # never pull the eyelids
+        else:
+            below = np.clip((y0+0.002-Nn[:, 1])/0.012, 0, 1); chin = np.clip((Nn[:, 1]-(y0-0.05))/0.015, 0, 1)
+            w = below*chin*np.exp(-dx*dx/(2*0.022**2))
+        w[~front | (w < 0.04)] = 0.0
+        wcols[:, k] = w*0.95
+    tot = np.clip(wcols.sum(1), 0, 0.95); scale = np.where(wcols.sum(1) > 0, tot/np.maximum(wcols.sum(1), 1e-9), 0)
+    wcols *= scale[:, None]
+    # only where the head owns the skin (face), never on the hair or the neck
+    own = acc[:, head]/np.maximum(acc.sum(1), 1e-9); wcols *= (own > 0.9)[:, None]
+    acc = np.concatenate([acc*(1-wcols.sum(1))[:, None], wcols*acc.sum(1)[:, None]], 1)
+    # skeleton: bones under the Head, oriented like it
+    bT = []; ibms = []
+    for nm in new:
+        x0, y0 = marks[nm]; pq = toQ([x0, y0, surf(x0, y0)-0.004])
+        t = (np.linalg.inv(Wh)@np.r_[pq, 1.0])[:3]; bT.append(t)
+        Wb = Wh.copy(); Wb[:3, 3] = pq; ibms.append(np.linalg.inv(Wb))
+    z['joints'] = np.array(names+new); z['parents'] = np.r_[z['parents'], [head]*len(new)]
+    z['bindT'] = np.r_[z['bindT'], np.array(bT)]; z['bindR'] = np.r_[z['bindR'], np.tile([0.0, 0.0, 0.0, 1.0], (len(new), 1))]
+    z['ibm'] = np.r_[z['ibm'], np.array(ibms, dtype=z['ibm'].dtype)]
+    # expression offsets (world, model height 1), turned into head space
+    unit = {'Mouth_R': np.array([-0.0012, 0.0034, -0.0010]), 'Mouth_L': np.array([0.0012, 0.0034, -0.0010]),
+            'Brow_R': np.array([0.0, 0.0030, 0.0003]), 'Brow_L': np.array([0.0, 0.0030, 0.0003]), 'Jaw': np.array([0.0, -0.0026, -0.0004])}
+    for clip in FACE_CLIPS:
+        Rc = z[clip+'_R']; Tc = z[clip+'_T']; n = len(Rc); t = np.arange(n)/30.0; dur = t[-1] if n > 1 else 1.0
+        if clip in ('idle', 'idle2'):
+            ph = 2*np.pi*t/max(dur, 1e-6)
+            smile = 0.38+0.10*np.sin(ph); brow = 0.10*np.clip(np.sin(2*ph+1.0), 0, 1)**4; jaw = 0.0*t
+        else:
+            ps, pb, pj = FACE_PEAK[clip]
+            e = np.clip(t/0.35, 0, 1)*np.clip((dur-t)/0.5, 0, 1); e = e*e*(3-2*e)
+            smile = 0.38+(ps-0.38)*e; brow = pb*e; jaw = pj*e
+        amt = {'Mouth_R': smile, 'Mouth_L': smile, 'Brow_R': brow, 'Brow_L': brow, 'Jaw': jaw}
+        addR = np.tile([0.0, 0.0, 0.0, 1.0], (n, len(new), 1))
+        addT = np.stack([bT[k][None, :]+amt[nm][:, None]*(Rh.T@unit[nm])[None, :] for k, nm in enumerate(new)], 1)
+        z[clip+'_R'] = np.concatenate([Rc, addR], 1); z[clip+'_T'] = np.concatenate([Tc, addT], 1)
+    print('STARLIGHT_LIA_FACE bones', new, 'skinned verts', int((wcols.sum(1) > 0).sum()),
+          'marks', {k: (round(v[0], 4), round(v[1], 4)) for k, v in marks.items()})
+    return acc
+
 def main(src, rig, out, source=None):
     P, N, UV, I, tex = load(src)
     if source and 'base' in tex:
@@ -154,7 +257,7 @@ def main(src, rig, out, source=None):
     inv = (fn*N[I].sum(1)).sum(1) < 0
     I = I.copy(); I[inv] = I[inv][:, [0, 2, 1]]
     print('STARLIGHT_LIA_FLIPPED', int(inv.sum()), 'of', len(I), 'triangles turned outwards')
-    z = np.load(rig)
+    z = dict(np.load(rig))
     S = z['src_pos'].astype(float)
     # Map the Hunyuan mesh into Miora's normalized space (height 1, centred, feet at 0).
     lo, hi = P.min(0), P.max(0); slo, shi = S.min(0), S.max(0)
@@ -210,7 +313,7 @@ def main(src, rig, out, source=None):
     names0 = [str(x) for x in z['joints']]
     jp = {nm: np.linalg.inv(z['ibm'][k])[:3, 3] for k, nm in enumerate(names0)}
     if hair_mask.any():
-        HW = hair_weights(Q[hair_mask], jp, names0, acc.shape[1], z['eyes'] if 'eyes' in z.files else None)
+        HW = hair_weights(Q[hair_mask], jp, names0, acc.shape[1], z['eyes'] if 'eyes' in z else None)
         acc[hair_mask] = HW
     print('STARLIGHT_LIA_HAIR', int(hair_mask.sum()), 'hair verts off the arms')
     # 3.20: the tank top belongs to the torso. Arm bones keep only a little influence on it,
@@ -229,6 +332,8 @@ def main(src, rig, out, source=None):
         for side in ('L', 'R'):
             near |= np.linalg.norm(Q-jp[side+'_Upperarm'], axis=1) < 0.09
         print('STARLIGHT_LIA_HAIR_SHOULDER', int((hair_mask & near).sum()), 'hair verts by the shoulders pinned to the head/spine')
+    acc = add_face_rig(z, acc, P, Q, C, lo, hi, S)
+    if 'base' in tex and 'eyes' in z: tex = shade_nostrils(tex, P, UV, I, z, lo, hi)
     top = np.argsort(-acc, axis=1)[:, :4]; tw = np.take_along_axis(acc, top, 1); tw /= tw.sum(1, keepdims=True)
     # 3.22: alpha marks a slightly grown region around the top; the shader then picks the exact
     # fabric texels inside it by colour, so the garment edge follows the texture, not the triangles.
@@ -237,7 +342,7 @@ def main(src, rig, out, source=None):
     colors = np.full((len(P), 4), 255, np.uint8); colors[top_region, 3] = 0
     uv2 = np.zeros((len(P), 2), np.float32)
     # 3.20: eyelids. R = inside an eye opening (soft edge), G = height inside the eye (0 bottom, 1 top).
-    if 'eyes' in z.files:
+    if 'eyes' in z:
         Hh = hi[1]-lo[1]; Nn = np.c_[(P[:, 0]-(lo[0]+hi[0])/2)/Hh, (P[:, 1]-lo[1])/Hh, (P[:, 2]-(lo[2]+hi[2])/2)/Hh]
         eye_r = np.full(len(P), -1.0); eye_g = np.zeros(len(P))
         for row in z['eyes']:
