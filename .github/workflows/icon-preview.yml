@@ -5,7 +5,7 @@ on:
     paths: ['tools/blender_icons.py', '.github/workflows/icon-preview.yml']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   actions: read
 jobs:
   icons:
@@ -33,11 +33,19 @@ jobs:
           ICONS=button,pearl,earrings,bracelet,watch,sunglasses,hat,jewelbox /tmp/blender-4.5.3-linux-x64/blender -b -t 4 --python-exit-code 1 --python tools/blender_icons.py 2>&1 | tee /tmp/icons.log
           grep -q STARLIGHT_BLENDER_ICONS_PASS /tmp/icons.log
           ls -la /tmp/starlight-renders
-      - uses: actions/upload-artifact@v4
+      - name: Push the renders to the icon-preview-renders branch
         if: always()
-        with:
-          name: icon-preview
-          path: |
-            /tmp/starlight-renders/*.png
-            /tmp/icons.log
-          retention-days: 3
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          mkdir -p /tmp/pv
+          cp /tmp/starlight-renders/*.png /tmp/pv/ 2>/dev/null || true
+          cp /tmp/icons.log /tmp/pv/ 2>/dev/null || true
+          echo "run ${{ github.run_id }} sha $GITHUB_SHA" > /tmp/pv/RUN.txt
+          cd /tmp/pv
+          git init -q -b icon-preview-renders
+          git add -A
+          git -c user.name="starlight-ci" -c user.email="ci@users.noreply.github.com" commit -q -m "Icon preview ${{ github.run_id }}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" icon-preview-renders
