@@ -4,7 +4,8 @@ from PIL import Image,ImageEnhance,ImageFilter
 import numpy as np
 art=Path("game/art")
 raw=Path("/tmp/starlight-renders")
-names=("spool","fabric","bow","kit","perfume","bag","dress","lipstick","brush","compact","polish","heels","necklace","crown","generator","locked","ring")
+names=("spool","fabric","bow","kit","perfume","bag","dress","lipstick","brush","compact","polish","heels","necklace","crown","generator","locked","ring",
+       "button","pearl","earrings","bracelet","watch","sunglasses","hat","jewelbox")
 for name in names:
     p=raw/(name+".png")
     im=Image.open(p if p.exists() else art/(name+".png")).convert("RGBA")
@@ -25,4 +26,4 @@ for name in names:
     canvas.alpha_composite(sh)
     canvas.alpha_composite(rgb,(x,y))
     canvas.save(art/(name+".png"),optimize=True)
-print("STARLIGHT_ICON_PASS: 17 assets normalized; eight imported props")
+print("STARLIGHT_ICON_PASS: 25 assets normalized; eight imported props")

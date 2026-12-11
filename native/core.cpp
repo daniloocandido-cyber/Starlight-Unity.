@@ -36,6 +36,9 @@ protected:
         ClassDB::bind_method(D_METHOD("order_ready","slot"),&StudioCore::order_ready);
         ClassDB::bind_method(D_METHOD("deliver_order","slot"),&StudioCore::deliver_order);
         ClassDB::bind_method(D_METHOD("generate_beauty","now"),&StudioCore::generate_beauty);
+        ClassDB::bind_method(D_METHOD("generate_accessory","now"),&StudioCore::generate_accessory);
+        ClassDB::bind_method(D_METHOD("accessories"),&StudioCore::accessories);
+        ClassDB::bind_method(D_METHOD("accessory_level"),&StudioCore::accessory_level);
         ClassDB::bind_method(D_METHOD("outfit"),&StudioCore::outfit);
         ClassDB::bind_method(D_METHOD("outfit_unlocked","i"),&StudioCore::outfit_unlocked);
         ClassDB::bind_method(D_METHOD("choose_outfit","i"),&StudioCore::choose_outfit);
@@ -107,6 +110,9 @@ public:
     bool order_ready(int i)const{return data.canDeliver(i);}
     bool deliver_order(int i){return data.deliver(i);}
     int generate_beauty(int64_t now){return data.generate(now,1);}
+    int generate_accessory(int64_t now){return data.generate(now,2);}
+    bool accessories()const{return data.accessories();}
+    int accessory_level()const{return studio::AccessoryLevel;}
     int outfit()const{return data.outfit;}
     bool outfit_unlocked(int i)const{return i>=0&&i<3&&(data.outfits&(1u<<i));}
     bool choose_outfit(int i){return data.chooseOutfit(i);}
@@ -188,7 +194,7 @@ public:
         PackedInt32Array a=v;if(a.size()!=studio::Count)return false;
         for(int i=0;i<studio::Count;i++)s.cells[i]=a[i];
         if(!s.valid()||s.coins>100000000||s.stars>100000000||s.deliveries>1000000)return false;
-        s.addBeautyGenerator();data=s;data.refill(now);return true;
+        s.addBeautyGenerator();s.addAccessoryGenerator();data=s;data.refill(now);return true;
     }
 };
 static void initialize(ModuleInitializationLevel level){

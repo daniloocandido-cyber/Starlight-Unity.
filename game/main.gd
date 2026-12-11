@@ -22,8 +22,10 @@ const MISSION_DESC=["Crie materiais em qualquer gerador.","Combine peças de qua
     "Participe de três desfiles.","Vença dois desfiles.","Entregue dez pedidos ao todo.","Faça quarenta combinações.","Chegue ao nível 5.","Termine o segundo arco da história."]
 const MISSION_REWARD=[30,40,70,55,65,80,60,90,80,70,100,120]
 const MISSION_ART=["generator","fabric","orders","dress","home","book","heels","crown","orders","fabric","star","book"]
-const ITEM_NAMES=["","Carretel","Tecido","Laço","Kit de costura","Perfume","Bolsa","Vestido","Batom","Pincel","Pó compacto","Esmalte","Salto de gala","Colar de cristal","Tiara de estrela"]
-const ICONS=["","spool","fabric","bow","kit","perfume","bag","dress","lipstick","brush","compact","polish","heels","necklace","crown"]
+const ITEM_NAMES=["","Carretel","Tecido","Laço","Kit de costura","Perfume","Bolsa","Vestido","Batom","Pincel","Pó compacto","Esmalte","Salto de gala","Colar de cristal","Tiara de estrela",
+    "Botão","Pérola","Brincos","Pulseira","Relógio","Óculos de sol","Chapéu de gala"]
+const ICONS=["","spool","fabric","bow","kit","perfume","bag","dress","lipstick","brush","compact","polish","heels","necklace","crown",
+    "button","pearl","earrings","bracelet","watch","sunglasses","hat"]
 const LOOK_NAMES=["Perfume Aurora","Anel de cristal","Bolsa Rubi"]
 const LOOK_ART=["perfume","ring","bag"]
 const DIALOGUE=[
@@ -418,11 +420,20 @@ func _start_music(stream: AudioStream):
     music_player.volume_db=-42.0
     music_player.play()
 
+func set_setting(section: String,key: String,value):
+    var cfg=ConfigFile.new()
+    cfg.load("user://settings.cfg")
+    cfg.set_value(section,key,value)
+    cfg.save("user://settings.cfg")
+
+func get_setting(section: String,key: String,fallback):
+    var cfg=ConfigFile.new()
+    if cfg.load("user://settings.cfg")!=OK:return fallback
+    return cfg.get_value(section,key,fallback)
+
 func toggle_music():
     music_on=not music_on
-    var cfg=ConfigFile.new()
-    cfg.set_value("audio","music",music_on)
-    cfg.save("user://settings.cfg")
+    set_setting("audio","music",music_on)
     if music_on:
         var n=music_name
         music_name=""
@@ -817,6 +828,9 @@ func merge_page():
         cell_icons.append(icon)
         var badge=panel(tile,Rect2(cw-21,ch-20,20,19),Color("#ff5fa2"),Color("#ffffff"),9)
         cell_levels.append(label(badge,"",Rect2(0,0,20,19),13,CREAM,HORIZONTAL_ALIGNMENT_CENTER,true))
+    if core.accessories() and not qa and not bool(get_setting("collections","accessories",false)):
+        set_setting("collections","accessories",true)
+        toast("Nova coleção: Acessórios! Toque na caixa de joias.")
     var info_y=board_y+bh+14.0
     var info=panel(scene,Rect2(20,info_y,680,info_h),CREAM,Color("#d4bfdc"),16,true)
     # Selected item on the left, what two of them become on the right.
@@ -828,8 +842,13 @@ func merge_page():
     sell_armed=-1
     sell_btn=button(info,Rect2(680-info_h-44-166,4,158,info_h-8),"Vender","coin",sell_chosen,false)
     sell_btn.visible=false
-    button(scene,Rect2(20,btn_y,334,66),"Costura · 1","spool",func():generate(0),true)
-    button(scene,Rect2(366,btn_y,334,66),"Beleza · 1","lipstick",func():generate(1),true)
+    if core.accessories():
+        button(scene,Rect2(20,btn_y,220,66),"Costura","spool",func():generate(0),true)
+        button(scene,Rect2(250,btn_y,220,66),"Beleza","lipstick",func():generate(1),true)
+        button(scene,Rect2(480,btn_y,220,66),"Acessórios","button",func():generate(2),true)
+    else:
+        button(scene,Rect2(20,btn_y,334,66),"Costura · 1","spool",func():generate(0),true)
+        button(scene,Rect2(366,btn_y,334,66),"Beleza · 1","lipstick",func():generate(1),true)
     last_touch=elapsed
     next_hint_at=elapsed+6.0
     update_board()
@@ -838,6 +857,7 @@ func item_art(v: int) -> String:
     if v==-1:return "locked"
     if v==-2:return "generator"
     if v==-3:return "compact"
+    if v==-4:return "jewelbox"
     return ICONS[v] if v>0 else "spool"
 
 func cell_center(i: int) -> Vector2:
@@ -850,14 +870,18 @@ func update_board():
     for i in range(56):
         var v=a[i]
         var tile=cell_nodes[i]
-        var matching=chosen>=0 and chosen!=i and v>0 and v==a[chosen] and v!=7 and v!=14
+        var matching=chosen>=0 and chosen!=i and v>0 and v==a[chosen] and (v-1)%7+1<7
         var needed=false
         if v>0:
             for slot in range(3):
                 if v==core.order_goal(slot):needed=true
         var highlighted=chosen==i or drag_target==i
-        var bg=Color("#fff3a6") if highlighted or matching else (Color("#d9c4b4") if v==-1 else (Color("#f3ecff") if v==0 else (Color("#d4f8de") if needed else (Color("#ffe1ee") if v<=7 else Color("#ebe3ff")))))
-        var edge=Color("#ffb800") if highlighted or matching else (Color("#3fbf7f") if needed else (Color("#d9c8f2") if v==0 else (Color("#ff9cc4") if v<=7 else Color("#b49cff"))))
+        # Sewing pink, beauty lilac, accessories mint (each generator in its family's colour).
+        var fam=2 if (v>=15 or v==-4) else (1 if (v>=8 or v==-3) else 0)
+        var family_bg=[Color("#ffe1ee"),Color("#ebe3ff"),Color("#dcf6f0")][fam]
+        var family_edge=[Color("#ff9cc4"),Color("#b49cff"),Color("#5fcbb6")][fam]
+        var bg=Color("#fff3a6") if highlighted or matching else (Color("#d9c4b4") if v==-1 else (Color("#f3ecff") if v==0 else (Color("#d4f8de") if needed else family_bg)))
+        var edge=Color("#ffb800") if highlighted or matching else (Color("#3fbf7f") if needed else (Color("#d9c8f2") if v==0 else family_edge))
         var st=style(bg,edge,11)
         st.border_width_bottom=3 if v!=0 else 1
         if highlighted or matching or needed:st.set_border_width_all(3)
@@ -875,7 +899,7 @@ func update_board():
         var tier=(v-1)%7+1
         item_hint.text=ITEM_NAMES[v]+" • nível "+str(tier)
     else:
-        item_hint.text="Costura e beleza: combine e entregue pedidos."
+        item_hint.text="Costura, beleza e acessórios: combine e entregue." if core.accessories() else "Costura e beleza: combine e entregue pedidos."
     if is_instance_valid(sell_btn):
         sell_btn.visible=picked
         if picked:
@@ -1016,8 +1040,11 @@ func reward_burst(amount: int):
         t.tween_callback(coin.queue_free)
 
 func generate(family=0):
-    var i=core.generate_beauty(now()) if family==1 else core.generate(now())
+    var i=core.generate_beauty(now()) if family==1 else (core.generate_accessory(now()) if family==2 else core.generate(now()))
     last_touch=elapsed
+    if i==-3:
+        toast("Os acessórios abrem no nível "+str(core.accessory_level())+".")
+        return
     if i<0:
         toast("Energia insuficiente." if i==-1 else "Tabuleiro cheio: toque num item e venda para abrir espaço.")
         haptic(30,0.15)
@@ -1027,7 +1054,7 @@ func generate(family=0):
     sound("tap")
     haptic(12,0.3)
     var a=core.cells()
-    var src=a.find(-3 if family==1 else -2)
+    var src=a.find([-2,-3,-4][family])
     if src>=0 and not qa and page=="merge" and cell_nodes.size()==56:
         # The new item pops out of its generator and lands in the free cell.
         hidden_cells[i]=true
@@ -1082,6 +1109,7 @@ func tap_cell(i: int):
     var a=core.cells()
     if a[i]==-2:generate(0)
     elif a[i]==-3:generate(1)
+    elif a[i]==-4:generate(2)
     elif a[i]==-1:toast("Combine ao lado para desbloquear.")
     elif i==chosen:
         chosen=-1
@@ -1471,6 +1499,7 @@ func build_level_up(m: Control,lv: int):
         label(chip,prizes[k][1],Rect2(62,0,92,62),26,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
     var unlock=""
     if lv==core.contest_level():unlock="Desfile liberado: dispute a passarela!"
+    elif lv==core.accessory_level():unlock="Nova coleção: Acessórios no tabuleiro!"
     elif lv%5==0:unlock="Nível especial: estrelas extras!"
     if unlock!="":label(card,unlock,Rect2(10,356,560,34),20,WINE,HORIZONTAL_ALIGNMENT_CENTER,true)
     button(card,Rect2(150,398,280,62),"Continuar","",func():level_done(lv),true)
@@ -1480,6 +1509,8 @@ func level_done(lv: int):
     close_modal()
     refresh_header()
     if page=="home" and lv==core.contest_level():draw_page(false)
+    # The accessory box and its button appear on the board right away.
+    if page=="merge" and lv==core.accessory_level():draw_page(false)
 
 # ---------------------------------------------------------------- 3.32 daily gift
 func show_daily():
@@ -2406,6 +2437,26 @@ func run_qa():
     for m in ["atelier","runway"]:
         assert(load("res://audio/music_"+m+".ogg") is AudioStreamOggVorbis)
     print("STARLIGHT_PROGRESSION_PASS level=",prog.level()," xp=",prog.xp()," place=",place)
+    # 3.35: the accessories open at level 4: the box lands on the board, makes buttons, the production asks for them.
+    var acc=StudioCore.new()
+    acc.reset(1000)
+    assert(not acc.accessories() and acc.generate_accessory(1000)==-3 and not acc.cells().has(-4))
+    var asnap=acc.snapshot()
+    asnap["xp"]=acc.level_xp(acc.accessory_level())
+    assert(acc.restore(asnap,1000) and acc.accessories() and acc.cells().has(-4))
+    var a1=acc.generate_accessory(1000)
+    var a2=acc.generate_accessory(1000)
+    assert(a1>=0 and a2>=0 and acc.cells()[a1]==15 and acc.move_cell(a1,a2)==2 and acc.cells()[a2]==16)
+    var asks=false
+    for r in range(8):
+        var o=acc.snapshot()
+        o["order_2"]=r
+        assert(acc.restore(o,1000))
+        if acc.order_goal(2)>=15:asks=true
+    assert(asks)
+    for n in ["button","pearl","earrings","bracelet","watch","sunglasses","hat","jewelbox"]:
+        assert(ResourceLoader.exists("res://art/"+n+".png"),"Missing icon "+n)
+    print("STARLIGHT_ACCESSORIES_PASS")
     # 3.33: act 2 choices and gates, season 2 missions, selling.
     var sc=StudioCore.new()
     sc.reset(1000)
@@ -2501,6 +2552,21 @@ func run_qa():
             assert(get_viewport().get_texture().get_image().save_png("user://act2_"+p+".png")==OK)
     chosen=-1
     print("STARLIGHT_ACT2_PAGES")
+    # 3.35: the board with the accessory box, three generator buttons and an accessory order.
+    var s3=core.snapshot()
+    s3["xp"]=core.level_xp(core.accessory_level())
+    s3["order_2"]=0
+    assert(core.restore(s3,now()) and core.cells().has(-4))
+    for k in range(4):core.generate_accessory(now())
+    page="merge"
+    draw_page(false)
+    await get_tree().process_frame
+    assert(core.order_goal(2)>=15)
+    if capture:
+        await get_tree().create_timer(0.42).timeout
+        await RenderingServer.frame_post_draw
+        assert(get_viewport().get_texture().get_image().save_png("user://accessories_merge.png")==OK)
+    print("STARLIGHT_ACCESSORIES_BOARD")
     # Verify wardrobe variants on the official cartoon heroine.
     if capture:
         core.choose_outfit(1)
@@ -2542,5 +2608,5 @@ func run_qa():
         await RenderingServer.frame_post_draw
         assert(get_viewport().get_texture().get_image().save_png("user://merge_effect.png")==OK)
     await get_tree().create_timer(0.75).timeout
-    print("STARLIGHT_QA_PASS: imported rigged human meshes, skeletal idle, two item chains, wardrobe, missions, six scenes and merge animation")
+    print("STARLIGHT_QA_PASS: imported rigged human meshes, skeletal idle, three item chains, wardrobe, missions, six scenes and merge animation")
     get_tree().quit(0)

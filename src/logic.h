@@ -5,7 +5,9 @@
 #include <cstdlib>
 
 namespace studio {
-constexpr int Columns=7, Rows=8, Count=Columns*Rows, Generator=-2, BeautyGenerator=-3, Locked=-1, MaxLevel=14;
+constexpr int Columns=7, Rows=8, Count=Columns*Rows, Generator=-2, BeautyGenerator=-3, AccessoryGenerator=-4, Locked=-1, MaxLevel=21;
+// 3.35: the third collection (accessories, items 15..21) opens at this player level.
+constexpr int AccessoryLevel=4;
 constexpr int MissionCount=12, StoryEnd=24;
 constexpr int MaxPlayerLevel=60, ThemeCount=6, ContestEnergy=10, ContestLevel=2;
 inline int tier(int x){return x>0?(x-1)%7+1:0;}
@@ -51,13 +53,21 @@ struct Save {
         if(xp<0 || xp>100000000 || trophies<0 || contests<0 || contests>1000000 || lastDaily<-1 || streak<0 || streak>7)return false;
         if((storyChoices&~15) || sold<0)return false;
         for(int r:rounds)if(r<0||r>1000000)return false;
-        int gen=0,beauty=0;
-        for(int x:cells){if(x<BeautyGenerator||x>MaxLevel)return false;if(x==Generator)gen++;if(x==BeautyGenerator)beauty++;}
-        return gen==1 && beauty<=1;
+        int gen=0,beauty=0,accessory=0;
+        for(int x:cells){if(x<AccessoryGenerator||x>MaxLevel)return false;if(x==Generator)gen++;if(x==BeautyGenerator)beauty++;if(x==AccessoryGenerator)accessory++;}
+        return gen==1 && beauty<=1 && accessory<=1;
     }
     void addBeautyGenerator(){
         if(std::find(cells.begin(),cells.end(),BeautyGenerator)!=cells.end())return;
         auto i=std::find(cells.begin(),cells.end(),0);if(i!=cells.end())*i=BeautyGenerator;
+    }
+    bool accessories() const {return level()>=AccessoryLevel;}
+    bool hasAccessoryGenerator() const {return std::find(cells.begin(),cells.end(),AccessoryGenerator)!=cells.end();}
+    // The accessory box lands on the first free cell once the level is reached (or as soon as a cell frees up).
+    bool addAccessoryGenerator(){
+        if(!accessories()||hasAccessoryGenerator())return false;
+        auto i=std::find(cells.begin(),cells.end(),0);if(i==cells.end())return false;
+        *i=AccessoryGenerator;return true;
     }
     void refill(long long now) {
         if(updated<=0||now<updated){updated=now;return;}
@@ -67,21 +77,25 @@ struct Save {
     }
     int goal(int slot=0) const {
         static constexpr int goals[3][8]={{4,3,5,4,6,5,7,4},{10,11,9,12,10,13,14,11},{2,9,3,10,4,11,5,12}};
+        // With the accessories open, the production asks for them too.
+        static constexpr int production[8]={16,3,17,10,18,4,19,11};
+        if(slot==2&&accessories())return production[rounds[2]%8];
         return slot>=0&&slot<3?goals[slot][rounds[slot]%8]:0;
     }
     int reward(int slot=0) const {return slot>=0&&slot<3?10*tier(goal(slot))+5*slot:0;}
     bool canDeliver(int slot=0) const {return slot>=0&&slot<3&&std::find(cells.begin(),cells.end(),goal(slot))!=cells.end();}
     int generate(long long now,int family=0) {
+        if(family==2&&!hasAccessoryGenerator())return -3;
         refill(now); if(energy<=0)return -1;
         auto i=std::find(cells.begin(),cells.end(),0);if(i==cells.end())return -2;
         if(energy==100)updated=now;
-        --energy; *i=family==1?8:1;++produced;return (int)(i-cells.begin());
+        --energy; *i=family==1?8:(family==2?15:1);++produced;return (int)(i-cells.begin());
     }
     int move(int a,int b) {
         if(a<0||b<0||a>=Count||b>=Count||a==b||cells[a]<=0||cells[b]<0)return 0;
         if(cells[b]==0){cells[b]=cells[a];cells[a]=0;return 1;}
         if(cells[a]!=cells[b]||tier(cells[b])==7)return 0;
-        ++cells[b];cells[a]=0;++merges;addXp(tier(cells[b])>=4?2:1);
+        ++cells[b];cells[a]=0;++merges;addXp(tier(cells[b])>=4?2:1);addAccessoryGenerator();
         int row=b/Columns,col=b%Columns;
         if(tier(cells[b])>=3){
             for(int dr=-1;dr<=1;++dr)for(int dc=-1;dc<=1;++dc){
@@ -96,7 +110,7 @@ struct Save {
         auto i=std::find(cells.begin(),cells.end(),goal(slot));
         if(i==cells.end())return false;
         int money=reward(slot),made=tier(*i);*i=0;coins+=money;stars+=2;++deliveries;++rounds[slot];energy=std::min(100,energy+4);
-        addXp(6+made);return true;
+        addXp(6+made);addAccessoryGenerator();return true;
     }
     bool choose(int index) {
         if(index<0||index>2)return false;
@@ -169,7 +183,7 @@ struct Save {
     static int sellValue(int v){static constexpr int value[8]={0,1,2,4,7,11,16,22};return v>0?value[tier(v)]:0;}
     int sell(int i){
         if(i<0||i>=Count||cells[i]<=0)return 0;
-        int v=sellValue(cells[i]);cells[i]=0;coins+=v;++sold;return v;
+        int v=sellValue(cells[i]);cells[i]=0;coins+=v;++sold;addAccessoryGenerator();return v;
     }
     // Player level from total XP; every new level pays coins, stars and energy.
     int level() const {int L=1;while(L<MaxPlayerLevel&&xp>=levelXp(L+1))++L;return L;}
@@ -178,6 +192,7 @@ struct Save {
         xp=std::min(100000000,xp+std::max(0,n));
         int after=level();
         for(int L=before+1;L<=after;++L){coins+=levelCoins(L);stars+=levelStars(L);energy=std::min(100,energy+LevelEnergy);}
+        if(after>before)addAccessoryGenerator();
         return after-before;
     }
     // Daily gift: day is the local calendar day; consecutive days build a 7-day streak.

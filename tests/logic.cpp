@@ -80,5 +80,28 @@ int main(){
  Save sl=Save::fresh(5000);sl.cells[3]=5;int c1=sl.coins;
  assert(sl.sell(3)==Save::sellValue(5)&&sl.cells[3]==0&&sl.coins==c1+11&&sl.sell(3)==0);
  for(int i=0;i<Count;i++)if(sl.cells[i]<0){assert(sl.sell(i)==0&&sl.cells[i]<0);break;}
- std::cout<<"PASS: two chains, independent orders, missions, wardrobe, room, save migration, levels, daily gift, runway contest, act 2, season 2 and selling\n";
+ // 3.35: the accessories open at level 4: the box lands on a free cell, makes buttons, merges up to the hat.
+ Save ac=Save::fresh(5000);
+ assert(!ac.accessories()&&!ac.hasAccessoryGenerator()&&ac.generate(5000,2)==-3);
+ int prodGoal=ac.goal(2);assert(prodGoal>=1&&prodGoal<=14);
+ ac.addXp(levelXp(AccessoryLevel)-ac.xp);
+ assert(ac.level()==AccessoryLevel&&ac.accessories()&&ac.hasAccessoryGenerator()&&ac.valid());
+ int box=-1;for(int i=0;i<Count;i++)if(ac.cells[i]==AccessoryGenerator)box=i;
+ assert(box>=0);
+ int g1=ac.generate(5000,2),g2=ac.generate(5000,2);
+ assert(g1>=0&&g2>=0&&ac.cells[g1]==15&&ac.cells[g2]==15&&tier(15)==1);
+ assert(ac.move(g1,g2)==2&&ac.cells[g2]==16);
+ ac.cells[g1]=21;ac.cells[g2]=21;assert(ac.move(g1,g2)==0&&Save::sellValue(21)==22);
+ bool asked=false;for(int r=0;r<8;r++){ac.rounds[2]=r;if(ac.goal(2)>=15)asked=true;}
+ assert(asked);ac.rounds[2]=0;assert(ac.goal(2)==16);
+ ac.cells[g1]=ac.goal(2);int acCoins=ac.coins,expect=ac.reward(2);assert(expect==30&&ac.deliver(2)&&ac.coins==acCoins+expect);
+ // A full board at the level-up: the box waits for the first free cell.
+ Save fb=Save::fresh(5000);for(int i=0;i<Count;i++)if(fb.cells[i]==0)fb.cells[i]=1;
+ fb.addXp(levelXp(AccessoryLevel)-fb.xp);assert(fb.accessories()&&!fb.hasAccessoryGenerator());
+ int sold=-1;for(int i=0;i<Count;i++)if(fb.cells[i]==1){sold=i;break;}
+ assert(fb.sell(sold)>0&&fb.hasAccessoryGenerator()&&fb.cells[sold]==AccessoryGenerator&&fb.valid());
+ // Two boxes are never valid.
+ Save two=fb;for(int i=0;i<Count;i++)if(two.cells[i]==1){two.cells[i]=AccessoryGenerator;break;}
+ assert(!two.valid());
+ std::cout<<"PASS: three chains, independent orders, missions, wardrobe, room, save migration, levels, daily gift, runway contest, act 2, season 2, selling and accessories\n";
 }

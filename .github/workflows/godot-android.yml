@@ -1,4 +1,4 @@
-name: Starlight Studio 3.34 - Rivais na Passarela
+name: Starlight Studio 3.35 - Coleção Acessórios
 on:
   push:
     branches: [claude/starlight-3.10, claude/starlight-3.11, claude/starlight-3.12, claude/starlight-3.13, claude/starlight-3.14, claude/starlight-3.15, claude/starlight-3.16, claude/starlight-3.17, claude/starlight-3.18, claude/starlight-3.19, claude/starlight-3.20, claude/starlight-3.21]
@@ -96,7 +96,7 @@ jobs:
           ls -la game/art/characters
           python tools/finish_icons.py 2>&1 | tee out/icons.log
           grep -q STARLIGHT_ICON_PASS out/icons.log
-          for n in perfume bag bow dress heels necklace crown generator; do test -s "game/art/$n.png"; done
+          for n in perfume bag bow dress heels necklace crown generator button pearl earrings bracelet watch sunglasses hat jewelbox; do test -s "game/art/$n.png"; done
       - uses: actions/upload-artifact@v4
         with:
           name: Starlight-Imported-Art-QA
@@ -201,6 +201,8 @@ jobs:
           grep -q STARLIGHT_HOME_CARTOON_PASS out/smoke.log
           grep -q STARLIGHT_CARTOON_CAST_PASS out/smoke.log
           grep -q STARLIGHT_RIVALS_RIGGED out/smoke.log
+          grep -q STARLIGHT_ACCESSORIES_PASS out/smoke.log
+          grep -q STARLIGHT_ACCESSORIES_BOARD out/smoke.log
           grep -q STARLIGHT_PROGRESSION_PASS out/smoke.log
           grep -q STARLIGHT_CONTEST_PAGE out/smoke.log
           grep -q STARLIGHT_SEASON2_PASS out/smoke.log
@@ -247,8 +249,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.34.apk" 2>&1 | tee out/export.log
-          APK=out/Starlight-Studio-v3.34.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.35.apk" 2>&1 | tee out/export.log
+          APK=out/Starlight-Studio-v3.35.apk
           {
             set -x
             test -s "$APK"
@@ -264,14 +266,14 @@ jobs:
           cat out/export-checks.log
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.34-APK
-          path: out/Starlight-Studio-v3.34.apk
+          name: Starlight-Studio-3.35-APK
+          path: out/Starlight-Studio-v3.35.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.34-QA
+          name: Starlight-Studio-3.35-QA
           path: |
             out/*.log
             out/cartoon-cast-report.json
@@ -284,11 +286,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.34-build-${{ github.run_number }}"
+          TAG="v3.35-build-${{ github.run_number }}"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Starlight Studio 3.34 (build ${{ github.run_number }})" \
-            --notes "3.34: Bianca e Helena ganharam vida! As duas agora têm o mesmo esqueleto e as mesmas animações da Lia: acenam, giram, posam, aplaudem e reagem em cada fala da história. No Desfile Aurora, as rivais desfilam primeiro na passarela (Bianca, depois Helena) e a Lia fecha o show antes dos jurados. Ombros, axilas e mãos das rivais ajustados para os braços se moverem sem esticar a roupa. Instala por cima sem desinstalar." \
-            out/Starlight-Studio-v3.34.apk
+            --title "Starlight Studio 3.35 (build ${{ github.run_number }})" \
+            --notes "3.35: nova coleção no tabuleiro! No nível 4 chega a Caixa de joias com a linha Acessórios: Botão, Pérola, Brincos, Pulseira, Relógio, Óculos de sol e Chapéu de gala, com ícones novos em 3D. A Produção passa a pedir acessórios e o tabuleiro ganha um terceiro botão de criar. Inclui a 3.34: Bianca e Helena animadas na história e desfilando na passarela antes da Lia. Instala por cima sem desinstalar." \
+            out/Starlight-Studio-v3.35.apk
       - name: Push QA screenshots and logs to the qa-captures branch
         if: always()
         shell: bash
