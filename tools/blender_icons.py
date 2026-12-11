@@ -344,8 +344,191 @@ def polish():
     return objs
 
 
+# ------------------------------------------------------------------ 3.35: the accessories collection
+def apply_mods(o):
+    bpy.context.view_layer.objects.active = o
+    for md in list(o.modifiers):
+        bpy.ops.object.modifier_apply(modifier=md.name)
+
+
+def make_button(r, depth, m, holes=4):
+    """A sewing button: dished face, four holes, rounded rim (booleans applied, then bevelled)."""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=r, depth=depth, location=(0, 0, 0))
+    body = bpy.context.object
+    bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=r * 0.76, depth=depth, location=(0, 0, depth * 0.78))
+    cutters = [bpy.context.object]
+    for i in range(holes):
+        a = math.pi / 4 + i * math.tau / holes
+        bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=r * 0.1, depth=depth * 3,
+                                            location=(r * 0.25 * math.cos(a), r * 0.25 * math.sin(a), 0))
+        cutters.append(bpy.context.object)
+    for k, c in enumerate(cutters):
+        md = body.modifiers.new("cut%d" % k, "BOOLEAN"); md.object = c; md.operation = "DIFFERENCE"
+    apply_mods(body)
+    for c in cutters:
+        bpy.data.objects.remove(c, do_unlink=True)
+    return finish(body, m, bevel=depth * 0.16)
+
+
+def button():
+    pink = mat("button", C("f48fb4"), rough=0.2, coat=1.0)
+    cream = mat("button2", C("fff1dc"), rough=0.25, coat=1.0)
+    a = make_button(0.8, 0.22, pink)
+    a.location = (-0.22, 0.12, 0.11)
+    b = make_button(0.5, 0.18, cream)
+    b.rotation_euler = (math.radians(70), 0, math.radians(-24))
+    b.location = (0.7, -0.45, 0.47)
+    # A few stitches of thread through the big button's holes.
+    thread = mat("btnthread", C("7b3fa0"), rough=0.6, sheen=0.8)
+    t1 = box((0.05, 0.42, 0.04), (-0.22, 0.12, 0.2), thread, bevel=0.015, rot=(0, 0, math.radians(45)))
+    t2 = box((0.05, 0.42, 0.04), (-0.22, 0.12, 0.2), thread, bevel=0.015, rot=(0, 0, math.radians(-45)))
+    return [a, b, t1, t2]
+
+
+def pearl():
+    velvet = mat("velvet", C("3a3d9a"), rough=0.85, sheen=1.0, bump=0.2, bump_scale=220)
+    nacre = mat("nacre", C("f7efe9"), rough=0.14, coat=1.0, sheen=0.35)
+    blush = mat("nacre2", C("f6dfe3"), rough=0.14, coat=1.0, sheen=0.35)
+    objs = [sphere(0.95, (0, 0, 0.25), velvet, scale=(1.25, 1.05, 0.32), seg=64)]
+    objs.append(sphere(0.44, (0.05, -0.15, 0.86), nacre, seg=64))
+    objs.append(sphere(0.27, (-0.6, 0.32, 0.7), blush, seg=48))
+    objs.append(sphere(0.2, (0.66, 0.4, 0.64), nacre, seg=48))
+    return objs
+
+
+def earrings():
+    g = GOLD()
+    gem = mat("rosegem", C("ff6fa8"), rough=0.0, trans=0.85, ior=1.85)
+    objs = []
+    for (x, y), tilt in (((-0.42, 0.05), 8), ((0.42, 0.32), -10)):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.3, location=(x, y, 0.48))
+        o = bpy.context.object; o.scale = (1, 0.78, 1.45); bpy.ops.object.transform_apply(scale=True)
+        finish(o, gem, smooth=False); objs.append(o)
+        objs.append(cyl(0.1, 0.1, (x, y, 0.95), g, verts=32))
+        objs.append(sphere(0.07, (x, y, 1.05), g, seg=24))
+        objs.append(torus(0.17, 0.028, (x, y, 1.26), g, rot=(math.radians(90), math.radians(tilt), 0)))
+        objs.append(sphere(0.09, (x, y - 0.02, 1.43), mat("studpearl", C("f7efe9"), rough=0.14, coat=1.0), seg=24))
+    return objs
+
+
+def bracelet():
+    g = GOLD()
+    rose = mat("rosegold", C("e9a48a"), rough=0.2, metal=1.0)
+    gem = mat("braceletgem", C("ff7ab8"), rough=0.0, trans=0.8, ior=1.9)
+    objs = [torus(0.78, 0.13, (0, 0.15, 0.92), g, rot=(math.radians(90), 0, 0))]
+    for i in range(16):
+        a = i * math.tau / 16
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.085, location=(0.78 * math.cos(a), 0.15 - 0.12, 0.92 + 0.78 * math.sin(a)))
+        o = bpy.context.object; finish(o, gem, smooth=False); objs.append(o)
+    objs.append(torus(0.72, 0.06, (0.1, -0.2, 0.06), rose))
+    return objs
+
+
+def watch():
+    strap = mat("strap", C("8c2b4a"), rough=0.45, coat=0.4, bump=0.15, bump_scale=90)
+    g = GOLD()
+    dial = mat("dial", C("fff6ea"), rough=0.35)
+    glass = mat("watchglass", C("ffffff"), rough=0.0, trans=1.0, ior=1.5)
+    ink = mat("hands", C("2a1a24"), rough=0.3, metal=0.4)
+    zc = 0.72
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.62, minor_radius=0.07, major_segments=72, minor_segments=24,
+                                     location=(0, 0, zc), rotation=(0, math.radians(90), 0))
+    band = bpy.context.object; band.scale = (1, 1, 3.0); bpy.ops.object.transform_apply(scale=True)
+    finish(band, strap)
+    objs = [band]
+    phi = math.radians(38)
+    n = Vector((0, -math.sin(phi), math.cos(phi)))
+    base = Vector((0, 0, zc)) + n * (0.62 + 0.07)
+    pivot = bpy.data.objects.new("WatchFace", None)
+    bpy.context.scene.collection.objects.link(pivot)
+    pivot.location = base; pivot.rotation_euler = (phi, 0, 0)
+    parts = [cyl(0.4, 0.17, (0, 0, 0.085), g, verts=96, bevel=0.03), cyl(0.33, 0.02, (0, 0, 0.175), dial, verts=96, bevel=0),
+             cyl(0.335, 0.04, (0, 0, 0.2), glass, verts=96, bevel=0.01),
+             cyl(0.05, 0.1, (0.43, 0, 0.09), g, verts=24, rot=(0, math.radians(90), 0), bevel=0.01)]
+    for i in range(12):
+        a = i * math.tau / 12
+        parts.append(box((0.022, 0.055 if i % 3 == 0 else 0.03, 0.01), (0.27 * math.cos(a), 0.27 * math.sin(a), 0.19), g,
+                         bevel=0, rot=(0, 0, a + math.pi / 2)))
+    parts.append(box((0.03, 0.17, 0.012), (0.05, 0.07, 0.195), ink, bevel=0, rot=(0, 0, math.radians(-35))))
+    parts.append(box((0.022, 0.24, 0.012), (-0.08, 0.09, 0.2), ink, bevel=0, rot=(0, 0, math.radians(40))))
+    parts.append(cyl(0.03, 0.03, (0, 0, 0.205), g, verts=16, bevel=0))
+    for o in parts:
+        o.parent = pivot
+    return objs + parts
+
+
+def sunglasses():
+    frame = mat("acetate", C("f0679b"), rough=0.18, coat=1.0)
+    lens = mat("lens", C("3a1c34"), rough=0.04, coat=1.0, metal=0.35)
+    g = GOLD()
+    objs = []
+    zc = 0.5
+    for sx in (-1, 1):
+        objs.append(cyl(0.36, 0.05, (sx * 0.44, 0, zc), lens, verts=64, rot=(math.radians(90), 0, 0), bevel=0.01))
+        objs.append(torus(0.37, 0.055, (sx * 0.44, 0, zc), frame, rot=(math.radians(90), 0, 0)))
+        objs.append(sphere(0.045, (sx * 0.8, -0.03, zc + 0.16), g, seg=16))
+        arm = box((0.06, 1.25, 0.075), (sx * 0.86, 0.62, zc - 0.12), frame, bevel=0.02, rot=(math.radians(-11), 0, math.radians(sx * 6)))
+        objs.append(arm)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.13, minor_radius=0.035, major_segments=48, minor_segments=16,
+                                     location=(0, 0, zc + 0.12), rotation=(math.radians(90), 0, 0))
+    bridge = bpy.context.object
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, zc + 0.02))
+    cut = bpy.context.object; cut.scale = (0.5, 0.5, 0.24); cut.hide_render = True
+    md = bridge.modifiers.new("half", "BOOLEAN"); md.object = cut; md.operation = "DIFFERENCE"
+    apply_mods(bridge); bpy.data.objects.remove(cut, do_unlink=True)
+    objs.append(finish(bridge, frame))
+    return objs
+
+
+def hat():
+    straw = mat("straw", C("e7cc94"), rough=0.75, bump=0.45, bump_scale=140, wave=True)
+    satin = mat("satin", C("f0679b"), rough=0.3, sheen=0.6, coat=0.3)
+    objs = [cyl(1.22, 0.14, (0, 0, 0.07), straw, verts=128, r2=0.62, bevel=0.03),
+            cyl(0.5, 0.56, (0, 0, 0.42), straw, verts=96, r2=0.45, bevel=0.04),
+            sphere(0.45, (0, 0, 0.7), straw, scale=(1, 1, 0.33), seg=64),
+            cyl(0.52, 0.16, (0, 0, 0.24), satin, verts=96, r2=0.5, bevel=0.01)]
+    for sx in (-1, 1):
+        objs.append(sphere(0.2, (0.38 + sx * 0.17, -0.38, 0.3), satin, scale=(1.2, 0.45, 0.7)))
+    objs.append(sphere(0.08, (0.38, -0.44, 0.3), satin, seg=24))
+    return objs
+
+
+def jewelbox():
+    shell = mat("jewelshell", C("3fa89c"), rough=0.3, coat=0.8)
+    velvet = mat("jewelvelvet", C("d6427a"), rough=0.85, sheen=1.0)
+    g = GOLD()
+    mirror = mat("jewelmirror", C("ffffff"), rough=0.02, metal=1.0)
+    nacre = mat("strandpearl", C("f7efe9"), rough=0.14, coat=1.0, sheen=0.3)
+    objs = [box((1.8, 1.2, 0.66), (0, 0, 0.47), shell, bevel=0.1, subdiv=1),
+            box((1.86, 1.26, 0.06), (0, 0, 0.8), g, bevel=0.02),
+            box((1.6, 1.0, 0.08), (0, 0, 0.8), velvet, bevel=0.03)]
+    for x in (-0.75, 0.75):
+        for y in (-0.48, 0.48):
+            objs.append(sphere(0.12, (x, y, 0.1), g, seg=24))
+    lid = box((1.8, 0.14, 1.06), (0, 0.66, 1.33), shell, bevel=0.07, rot=(math.radians(-16), 0, 0), subdiv=1)
+    objs.append(lid)
+    objs.append(box((1.45, 0.02, 0.78), (0, 0.575, 1.35), mirror, bevel=0, rot=(math.radians(-16), 0, 0)))
+    objs.append(sphere(0.08, (0, -0.62, 0.5), g, seg=24))
+    # A string of pearls spilling over the front edge, and a ring standing in the velvet.
+    for i in range(13):
+        t = i / 12
+        x = -0.55 + 0.75 * t
+        y = -0.1 - 0.52 * math.sin(min(1, t * 1.4) * math.pi / 2)
+        z = 0.9 - (0.55 * max(0, t - 0.62) / 0.38 if t > 0.62 else 0)
+        objs.append(sphere(0.075, (x, y - (0.04 if t > 0.62 else 0), z), nacre, seg=24))
+    objs.append(torus(0.18, 0.035, (0.5, 0.1, 1.02), g, rot=(math.radians(90), 0, math.radians(20))))
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.09, location=(0.5, 0.1, 1.24))
+    o = bpy.context.object; finish(o, mat("boxgem", C("b8f4ff"), rough=0.0, trans=0.85, ior=1.9), smooth=False); objs.append(o)
+    return objs
+
+
 BUILDERS = {"spool": spool, "fabric": fabric, "kit": kit, "ring": ring, "locked": locked,
-            "lipstick": lipstick, "brush": brush, "compact": compact, "polish": polish}
+            "lipstick": lipstick, "brush": brush, "compact": compact, "polish": polish,
+            "button": button, "pearl": pearl, "earrings": earrings, "bracelet": bracelet, "watch": watch,
+            "sunglasses": sunglasses, "hat": hat, "jewelbox": jewelbox}
+import os
+if os.environ.get("ICONS"):
+    BUILDERS = {k: v for k, v in BUILDERS.items() if k in os.environ["ICONS"].split(",")}
 
 failed = []
 for name, build in BUILDERS.items():
