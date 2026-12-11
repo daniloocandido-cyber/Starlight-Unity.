@@ -386,13 +386,17 @@ def button():
 
 
 def pearl():
-    velvet = mat("velvet", C("3a3d9a"), rough=0.85, sheen=1.0, bump=0.2, bump_scale=220)
-    nacre = mat("nacre", C("f7efe9"), rough=0.14, coat=1.0, sheen=0.35)
-    blush = mat("nacre2", C("f6dfe3"), rough=0.14, coat=1.0, sheen=0.35)
-    objs = [sphere(0.95, (0, 0, 0.25), velvet, scale=(1.25, 1.05, 0.32), seg=64)]
-    objs.append(sphere(0.44, (0.05, -0.15, 0.86), nacre, seg=64))
-    objs.append(sphere(0.27, (-0.6, 0.32, 0.7), blush, seg=48))
-    objs.append(sphere(0.2, (0.66, 0.4, 0.64), nacre, seg=48))
+    # A plump velvet pillow with a big lustrous pearl and two small ones.
+    velvet = mat("velvet", C("5b3fa8"), rough=0.85, sheen=1.0, bump=0.2, bump_scale=220)
+    nacre = mat("nacre", C("f7efe9"), rough=0.12, coat=1.0, sheen=0.35)
+    blush = mat("nacre2", C("f6dde3"), rough=0.12, coat=1.0, sheen=0.35)
+    objs = [box((1.5, 1.3, 0.5), (0, 0, 0.27), velvet, bevel=0.2, subdiv=3)]
+    for x in (-0.72, 0.72):
+        for y in (-0.62, 0.62):
+            objs.append(sphere(0.07, (x, y, 0.3), GOLD(), seg=16))
+    objs.append(sphere(0.56, (0.05, -0.12, 0.98), nacre, seg=64))
+    objs.append(sphere(0.3, (-0.6, 0.28, 0.72), blush, seg=48))
+    objs.append(sphere(0.24, (0.62, 0.36, 0.68), nacre, seg=48))
     return objs
 
 
@@ -462,6 +466,8 @@ def sunglasses():
     lens = mat("lens", C("3a1c34"), rough=0.04, coat=1.0, metal=0.35)
     g = GOLD()
     objs = []
+    pivot = bpy.data.objects.new("GlassesPivot", None)
+    bpy.context.scene.collection.objects.link(pivot)
     zc = 0.5
     for sx in (-1, 1):
         objs.append(cyl(0.36, 0.05, (sx * 0.44, 0, zc), lens, verts=64, rot=(math.radians(90), 0, 0), bevel=0.01))
@@ -477,6 +483,10 @@ def sunglasses():
     md = bridge.modifiers.new("half", "BOOLEAN"); md.object = cut; md.operation = "DIFFERENCE"
     apply_mods(bridge); bpy.data.objects.remove(cut, do_unlink=True)
     objs.append(finish(bridge, frame))
+    # Turned a little so both arms show, reaching back.
+    for o in objs:
+        o.parent = pivot
+    pivot.rotation_euler = (0, 0, math.radians(-28))
     return objs
 
 
@@ -487,10 +497,22 @@ def hat():
             cyl(0.5, 0.56, (0, 0, 0.42), straw, verts=96, r2=0.45, bevel=0.04),
             sphere(0.45, (0, 0, 0.7), straw, scale=(1, 1, 0.33), seg=64),
             cyl(0.52, 0.16, (0, 0, 0.24), satin, verts=96, r2=0.5, bevel=0.01)]
+    # A bow at the front: two loops tilted apart, a knot and two tails on the brim.
+    bow = bpy.data.objects.new("HatBow", None)
+    bpy.context.scene.collection.objects.link(bow)
+    parts = []
     for sx in (-1, 1):
-        objs.append(sphere(0.2, (0.38 + sx * 0.17, -0.38, 0.3), satin, scale=(1.2, 0.45, 0.7)))
-    objs.append(sphere(0.08, (0.38, -0.44, 0.3), satin, seg=24))
-    return objs
+        lp = sphere(0.17, (sx * 0.2, 0, 0.05), satin, scale=(1.25, 0.42, 0.72))
+        lp.rotation_euler = (0, math.radians(sx * -22), 0)
+        parts.append(lp)
+        tail = box((0.1, 0.04, 0.3), (sx * 0.1, -0.02, -0.15), satin, bevel=0.02, rot=(0, math.radians(sx * 20), 0))
+        parts.append(tail)
+    parts.append(sphere(0.08, (0, -0.04, 0.04), satin, seg=24))
+    for o in parts:
+        o.parent = bow
+    bow.location = (0.3, -0.45, 0.26)
+    bow.rotation_euler = (0, 0, math.radians(35))
+    return objs + parts
 
 
 def jewelbox():
