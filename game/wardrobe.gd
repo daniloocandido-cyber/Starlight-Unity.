@@ -27,6 +27,10 @@ const OUTFIT_TOPS=[Color("#f06a92"),Color("#1f9e7a"),Color("#b3123d")]
 const GESTURES=["wave","pose","twirl","look","cheer","hair","clap"]
 # 3.29: on the home screen she stands still; only the head and face move.
 const CALM_GESTURES=["nails","glance"]
+# 3.36: in the story the speaker keeps moving while you read.
+const CHAT_GESTURES=["pose","hair","look","clap","glance"]
+# Whether each actor's skeleton was seen moving on this device (shown in the diagnostics panel).
+static var RIG_STATUS={}
 const LOOPS=["idle","idle2","calm"]
 var static_model: Node3D
 var anim_player: AnimationPlayer
@@ -64,6 +68,9 @@ var show_root: Node3D
 var show_mode=false
 var flash_light: OmniLight3D
 var show_spots=[]
+var chatty=false
+var rig_check_at=-1.0
+var manual_anim=false
 
 func material(c: String,metal=0.0,rough=0.6) -> StandardMaterial3D:
     var m=StandardMaterial3D.new()
@@ -310,6 +317,19 @@ func build_avatar():
                 mi.material_override=sm
                 lia_materials.append(sm)
         set_outfit(index,false)
+    elif model_name=="bianca3d" or model_name=="helena3d":
+        # 3.36: Bianca and Helena are drawn exactly like Lia (same shader, both faces, no eyes or tint),
+        # so the three take the same path on every phone.
+        for mi in imported_meshes:
+            var src=mi.get_active_material(0)
+            if src is StandardMaterial3D and src.albedo_texture!=null:
+                var sm=ShaderMaterial.new()
+                sm.shader=LIA_SHADER
+                sm.set_shader_parameter("albedo_tex",src.albedo_texture)
+                sm.set_shader_parameter("eye_layer",0.0)
+                sm.set_shader_parameter("top_mix",0.0)
+                sm.set_shader_parameter("lid_color",Color("#f1c7ad") if model_name=="bianca3d" else Color("#8b5a43"))
+                mi.material_override=sm
     if actor=="rain_trial" or actor.begins_with("cartoon_"):
         for mi in imported_meshes:
             var part=String(mi.name).to_lower()
@@ -367,6 +387,8 @@ func build_avatar():
                         lia_skel=sk; head_bone=sk.find_bone("Head"); chest_bone=sk.find_bone("Spine02")
                 idle_track_count=ap.get_animation("idle").get_track_count()
                 idle_playing=true
+                manual_anim=false
+                rig_check_at=elapsed+1.2
                 return
         static_model=model
         idle_playing=true
@@ -384,6 +406,28 @@ func build_avatar():
                 break
         if idle_playing:break
     assert(rig_bones>=40 and idle_playing,"Missing animated skeleton: "+model_name)
+
+# 3.36: a second after an actor appears, her upper arm must have left the rest pose (the arms-out
+# pose of the model). If the player did not move the skeleton, it is driven by hand from then on.
+func check_rig():
+    if lia_skel==null or anim_player==null:return
+    var b=lia_skel.find_bone("L_Upperarm")
+    if b<0:return
+    var pose=lia_skel.get_bone_pose_rotation(b)
+    var rest=lia_skel.get_bone_rest(b).basis.get_rotation_quaternion()
+    var moved=pose.angle_to(rest)>deg_to_rad(6.0)
+    if moved:
+        RIG_STATUS[actor]="ok" if not manual_anim else "ok (manual)"
+        return
+    if manual_anim:
+        RIG_STATUS[actor]="parada"
+        return
+    RIG_STATUS[actor]="reiniciada"
+    anim_player.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+    manual_anim=true
+    anim_player.play(base_idle)
+    anim_player.advance(0.0)
+    rig_check_at=elapsed+1.2
 
 func play_action(clip: String, blend=0.35) -> bool:
     if anim_player==null or not anim_player.has_animation(clip):return false
@@ -482,6 +526,8 @@ func set_actor(name: String):
     lia_skel=null
     head_bone=-1
     chest_bone=-1
+    rig_check_at=-1.0
+    manual_anim=false
     rig_bones=0
     idle_playing=false
     if is_instance_valid(avatar):
@@ -645,10 +691,20 @@ func _process(delta: float):
                 if g!=last_gesture and anim_player.has_animation(g):options.append(g)
             if not options.is_empty():play_action(options[randi()%options.size()],0.6)
             next_gesture_at=elapsed+30.0
+        elif chatty and not showcase and elapsed>=next_gesture_at:
+            var options=[]
+            for g in CHAT_GESTURES:
+                if g!=last_gesture and anim_player.has_animation(g):options.append(g)
+            if not options.is_empty():play_action(options[randi()%options.size()],0.45)
+            next_gesture_at=elapsed+randf_range(5.0,7.0)
         elif not showcase and elapsed-base_since>7.5 and anim_player.has_animation("idle2"):
             base_idle="idle2" if base_idle=="idle" else "idle"
             anim_player.play(base_idle,0.9)
             base_since=elapsed
+    if anim_player!=null and rig_check_at>0.0 and elapsed>=rig_check_at:
+        rig_check_at=-1.0
+        check_rig()
+    if manual_anim and anim_player!=null:anim_player.advance(delta)
     if is_instance_valid(static_model):
         # Procedural idle for the sculpted cast: breathing and a gentle weight shift.
         var base=static_model.get_meta("base_scale",static_model.scale)

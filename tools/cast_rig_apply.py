@@ -394,6 +394,11 @@ def write_glb(out, name, Q, N, UV, I, tex, z, top, tw, clips):
     a_j = addacc(top.astype(np.uint8), 5121, 'VEC4', 34962)
     a_w = addacc(tw.astype(np.float32), 5126, 'VEC4', 34962)
     a_i = addacc(I.reshape(-1).astype(np.uint32), 5125, 'SCALAR', 34963)
+    # 3.36: the same vertex layout as Lia (white colour, UV2 far from any eye), so the three meshes
+    # import identically and take the same path through the renderer on the phone.
+    a_c = add(np.full((len(Q), 4), 255, np.uint8).tobytes(), 34962)
+    accessors.append({'bufferView': a_c, 'componentType': 5121, 'normalized': True, 'count': int(len(Q)), 'type': 'VEC4'}); a_c = len(accessors)-1
+    a_uv2 = addacc(np.full((len(Q), 2), 3.0, np.float32), 5126, 'VEC2', 34962)
     a_ibm = addacc(z['ibm'].transpose(0, 2, 1).reshape(-1, 16).astype(np.float32), 5126, 'MAT4')
     names = [str(x) for x in z['joints']]; parents = z['parents']
     nodes = [{'name': 'Armature', 'children': [1]}, {'name': name, 'mesh': 0, 'skin': 0}]
@@ -424,7 +429,8 @@ def write_glb(out, name, Q, N, UV, I, tex, z, top, tw, clips):
     for k, data in enumerate(blobs):
         buf += b'\0'*((-len(buf)) % 4); views[k]['byteOffset'] = len(buf); buf += data
     buf += b'\0'*((-len(buf)) % 4)
-    prim = {'attributes': {'POSITION': a_pos, 'NORMAL': a_nor, 'TEXCOORD_0': a_uv, 'JOINTS_0': a_j, 'WEIGHTS_0': a_w}, 'indices': a_i, 'material': 0}
+    prim = {'attributes': {'POSITION': a_pos, 'NORMAL': a_nor, 'TEXCOORD_0': a_uv, 'JOINTS_0': a_j, 'WEIGHTS_0': a_w,
+                           'COLOR_0': a_c, 'TEXCOORD_1': a_uv2}, 'indices': a_i, 'material': 0}
     g = {'asset': {'version': '2.0', 'generator': 'starlight-cast-rig'}, 'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': nodes,
          'meshes': [{'name': name, 'primitives': [prim]}],
          'skins': [{'joints': [jnode[k] for k in range(len(names))], 'inverseBindMatrices': a_ibm, 'skeleton': jnode[int(np.nonzero(parents < 0)[0][0])]}],

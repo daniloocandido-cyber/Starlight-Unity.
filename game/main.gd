@@ -128,8 +128,9 @@ var next_hint_at=0.0
 const SPEAKER_COLORS={"NARRAÇÃO":Color("#b8862f"),"BIANCA":Color("#e0656b"),"LIA":Color("#d9488b"),"HELENA":Color("#8a3a5c")}
 const LIA_LINES=["wave","pose","hair","look","clap","cheer"]
 # 3.34: Bianca and Helena carry Lia's skeleton and clips: a gesture for each of their lines.
-const RIVAL_GESTURES={1:"look",3:"glance",4:"pose",6:"twirl",8:"look",9:"clap",10:"hair",13:"pose",14:"cheer",
-    17:"clap",18:"look",20:"glance",22:"wave",23:"pose"}
+const RIVAL_GESTURES={1:"hair",3:"pose",4:"look",6:"twirl",8:"pose",9:"clap",10:"hair",13:"pose",14:"cheer",
+    17:"clap",18:"wave",20:"pose",22:"cheer",23:"wave"}
+const VERSION="3.36"
 # The runway order in the contest: the rivals walk first, Lia closes the show.
 const RUNWAY=[["bianca3d","Bianca"],["helena3d","Helena"],["lia3d","Lia"]]
 # 3.32: progression, daily gift, runway contest, music.
@@ -479,6 +480,7 @@ func use_stage(r: Rect2,actor_name: String):
         stage.set_meta("fresh",true)
     else:
         stage.process_mode=Node.PROCESS_MODE_INHERIT
+        stage.chatty=false
         stage.set_actor(actor_name)
         stage.set_room(core.room_level())
         if stage.index!=core.outfit():stage.set_outfit(core.outfit())
@@ -604,6 +606,7 @@ func background(hero=false):
         active_hero_view=hero_view
         hero_view.auto_spin=true
         hero_view.sway=0.05
+        hero_view.chatty=page=="story"
         if page=="home":
             # Full body on the rug: head under the collection tag, feet above the order card.
             frame_stage(r.size,(246.0-r.position.y)/r.size.y,(h-262.0-r.position.y)/r.size.y,0.56)
@@ -763,6 +766,10 @@ func home():
     var role=label(scene,"Estilista do Ateliê Aurora",Rect2(30,h-334,330,32),20,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
     role.add_theme_color_override("font_shadow_color",Color("#321427"))
     role.add_theme_constant_override("shadow_offset_y",2)
+    # 3.36: the version on screen; a tap shows what the phone reports (video driver, animated cast).
+    var ver=panel(scene,Rect2(26,h-296,150,30),Color(0.15,0.05,0.12,0.55),Color(1,1,1,0.25),12)
+    label(ver,"versão "+VERSION,Rect2(0,0,150,30),15,Color(1,1,1,0.85),HORIZONTAL_ALIGNMENT_CENTER,true)
+    tap_area(ver,func():open_modal(build_diagnostics))
     var order=panel(scene,Rect2(20,h-237,680,115),Color("#fff1dd"),Color("#f0c77f"),22,true)
     panel(order,Rect2(7,6,666,103),Color.TRANSPARENT,Color("#e9cfae"),17)
     pic(order,"cartoon_bianca_head",Rect2(12,9,96,96))
@@ -1511,6 +1518,23 @@ func level_done(lv: int):
     if page=="home" and lv==core.contest_level():draw_page(false)
     # The accessory box and its button appear on the board right away.
     if page=="merge" and lv==core.accessory_level():draw_page(false)
+
+# 3.36: what this phone reports: the video driver and whether each character was seen moving.
+func build_diagnostics(m: Control):
+    var cy=h*0.5
+    var card=panel(m,Rect2(40,cy-250,640,500),Color("#fff4e6"),GOLD,30,true)
+    pop_in(card)
+    var title=label(card,"Starlight Studio "+VERSION,Rect2(0,18,640,48),30,PLUM,HORIZONTAL_ALIGNMENT_CENTER,true)
+    title.add_theme_font_override("font",editorial)
+    var lines=["Vídeo: "+RenderingServer.get_current_rendering_driver_name()+" • "+RenderingServer.get_current_rendering_method(),
+        "GPU: "+RenderingServer.get_video_adapter_name()]
+    var names={"lia3d":"Lia","bianca3d":"Bianca","helena3d":"Helena"}
+    for a in ["lia3d","bianca3d","helena3d"]:
+        var st=String(Wardrobe.RIG_STATUS.get(a,"ainda não apareceu"))
+        lines.append(names[a]+": animação "+st)
+    for k in range(lines.size()):
+        wrap_label(card,lines[k],Rect2(40,88+k*56,560,52),21,INK)
+    button(card,Rect2(180,410,280,62),"Fechar","",close_modal,true)
 
 # ---------------------------------------------------------------- 3.32 daily gift
 func show_daily():
