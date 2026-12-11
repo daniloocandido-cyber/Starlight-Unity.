@@ -1,4 +1,4 @@
-name: Starlight Studio 3.33 - O Festival
+name: Starlight Studio 3.34 - Rivais na Passarela
 on:
   push:
     branches: [claude/starlight-3.10, claude/starlight-3.11, claude/starlight-3.12, claude/starlight-3.13, claude/starlight-3.14, claude/starlight-3.15, claude/starlight-3.16, claude/starlight-3.17, claude/starlight-3.18, claude/starlight-3.19, claude/starlight-3.20, claude/starlight-3.21]
@@ -87,15 +87,12 @@ jobs:
           grep -q STARLIGHT_EXTERNAL_ART_PASS out/blender.log
           blender -b -t 4 --python-exit-code 1 --python tools/blender_icons.py 2>&1 | tee out/blender-icons.log
           grep -q STARLIGHT_BLENDER_ICONS_PASS out/blender-icons.log
-          # Bianca and Helena: Hunyuan3D models (textured) made mobile-ready
-          for who in bianca helena; do
-            blender -b --python-exit-code 1 --python tools/optimize_cast.py -- tools/cast/hunyuan/$who.glb game/art/characters/${who}3d.glb 180000 2>&1 | tee out/optimize-$who.log
-            grep -q STARLIGHT_CAST_OPTIMIZED out/optimize-$who.log
-          done
-          # Lia: Hunyuan3D model, optimized here and skinned with the Miora skeleton in the next step
+          # Lia, Bianca and Helena: Hunyuan3D models, optimized here and skinned with the Miora skeleton in the next step
           pip install --quiet scipy==1.15.3
-          python tools/decimate_cluster.py tools/cast/hunyuan/lia.glb /tmp/lia_opt.glb 200000 2>&1 | tee out/optimize-lia.log
-          grep -q STARLIGHT_LIA_CLUSTER out/optimize-lia.log
+          for who in lia bianca helena; do
+            python tools/decimate_cluster.py tools/cast/hunyuan/$who.glb /tmp/${who}_opt.glb 200000 2>&1 | tee out/optimize-$who.log
+            grep -q STARLIGHT_LIA_CLUSTER out/optimize-$who.log
+          done
           ls -la game/art/characters
           python tools/finish_icons.py 2>&1 | tee out/icons.log
           grep -q STARLIGHT_ICON_PASS out/icons.log
@@ -111,7 +108,7 @@ jobs:
             /tmp/starlight-renders/*.png
           if-no-files-found: error
           retention-days: 14
-      - name: Rig Lia with the Miora skeleton and her animation clips
+      - name: Rig the cast with the Miora skeleton and the animation clips
         shell: bash
         run: |
           set -euo pipefail
@@ -129,7 +126,14 @@ jobs:
           grep -q "STARLIGHT_LIA_FINGERS R fingers" out/lia-rig.log
           grep -q "STARLIGHT_LIA_FINGERS L fingers" out/lia-rig.log
           grep -q "STARLIGHT_LIA_THUMB R verts" out/lia-rig.log
-          printf '%s\n' 'Lia, Bianca and Helena: generated with Tencent Hunyuan3D.' 'Lia skeleton, Clap and Cheer clips: Tencent Miora auto-rigging; idle retargeted from Miora; wave and twirl authored in tools.' > game/art/characters/cast_LICENSE.txt
+          # 3.34: Bianca and Helena take Lia's skeleton and clips (joints fitted to their bodies, weights from Lia).
+          for who in bianca helena; do
+            python tools/cast_rig_apply.py /tmp/${who}_opt.glb tools/cast/hunyuan/$who.glb tools/cast/lia_rig.npz game/art/characters/lia3d.glb game/art/characters/${who}3d.glb $who 2>&1 | tee out/cast-rig-$who.log
+            grep -q STARLIGHT_CAST_RIG_PASS out/cast-rig-$who.log
+            grep -q STARLIGHT_CAST_ARMPIT out/cast-rig-$who.log
+            grep -q STARLIGHT_CAST_ARM_GEODESIC out/cast-rig-$who.log
+          done
+          printf '%s\n' 'Lia, Bianca and Helena: generated with Tencent Hunyuan3D.' 'Lia skeleton, Clap and Cheer clips: Tencent Miora auto-rigging; idle retargeted from Miora; wave and twirl authored in tools.' 'Bianca and Helena: the same skeleton and clips carried onto their meshes in tools.' > game/art/characters/cast_LICENSE.txt
           python - <<'PY'
           from PIL import Image, ImageDraw
           for name,c in (('cartoon_head',(240,170,140)),('cartoon_bianca_head',(250,200,170)),('cartoon_helena_head',(150,100,80))):
@@ -196,6 +200,7 @@ jobs:
           grep -q STARLIGHT_CARTOON_IN_GAME_PASS out/smoke.log
           grep -q STARLIGHT_HOME_CARTOON_PASS out/smoke.log
           grep -q STARLIGHT_CARTOON_CAST_PASS out/smoke.log
+          grep -q STARLIGHT_RIVALS_RIGGED out/smoke.log
           grep -q STARLIGHT_PROGRESSION_PASS out/smoke.log
           grep -q STARLIGHT_CONTEST_PAGE out/smoke.log
           grep -q STARLIGHT_SEASON2_PASS out/smoke.log
@@ -237,12 +242,13 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/render.log; then exit 1; fi
           # 3.22: close-ups of the real phone mesh (eyelids, raised arms) for the qa-captures branch.
           timeout 420 xvfb-run -a -s '-screen 0 900x1600x24' godot --path game --rendering-driver vulkan --rendering-method mobile --resolution 720x1280 -- --qa-live --capture 2>&1 | tee out/live.log || true
+          grep -q STARLIGHT_RUNWAY_TURNS out/live.log && echo "Runway turns confirmed" || echo "WARNING: runway turns not confirmed in the live test"
       - name: Export signed Android APK
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.33.apk" 2>&1 | tee out/export.log
-          APK=out/Starlight-Studio-v3.33.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.34.apk" 2>&1 | tee out/export.log
+          APK=out/Starlight-Studio-v3.34.apk
           {
             set -x
             test -s "$APK"
@@ -258,14 +264,14 @@ jobs:
           cat out/export-checks.log
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.33-APK
-          path: out/Starlight-Studio-v3.33.apk
+          name: Starlight-Studio-3.34-APK
+          path: out/Starlight-Studio-v3.34.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.33-QA
+          name: Starlight-Studio-3.34-QA
           path: |
             out/*.log
             out/cartoon-cast-report.json
@@ -278,11 +284,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.33-build-${{ github.run_number }}"
+          TAG="v3.34-build-${{ github.run_number }}"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Starlight Studio 3.33 (build ${{ github.run_number }})" \
-            --notes "3.33: a história continua! Atos 4 e 5 (O Festival e A Grande Final) com Bianca e Helena como rivais no Desfile Aurora, duas escolhas da Lia que mudam falas e prêmios, e etapas que pedem vencer um desfile e entregar pedidos. Temporada 2 de missões (desfiles, troféus, pedidos, combinações, nível 5 e o fim do segundo arco) quando a primeira termina. Tabuleiro cheio não trava mais: toque num item e venda por moedas (toque de novo para confirmar). Instala por cima sem desinstalar." \
-            out/Starlight-Studio-v3.33.apk
+            --title "Starlight Studio 3.34 (build ${{ github.run_number }})" \
+            --notes "3.34: Bianca e Helena ganharam vida! As duas agora têm o mesmo esqueleto e as mesmas animações da Lia: acenam, giram, posam, aplaudem e reagem em cada fala da história. No Desfile Aurora, as rivais desfilam primeiro na passarela (Bianca, depois Helena) e a Lia fecha o show antes dos jurados. Ombros, axilas e mãos das rivais ajustados para os braços se moverem sem esticar a roupa. Instala por cima sem desinstalar." \
+            out/Starlight-Studio-v3.34.apk
       - name: Push QA screenshots and logs to the qa-captures branch
         if: always()
         shell: bash

@@ -278,7 +278,11 @@ func build_avatar():
     var model_name=actor
     assert(model_name in ["rain_trial","cartoon_bianca","cartoon_helena","lia3d","bianca3d","helena3d"])
     if not MODEL_CACHE.has(model_name):
-        MODEL_CACHE[model_name]=load("res://art/characters/"+model_name+".glb")
+        var path="res://art/characters/"+model_name+".glb"
+        var ls=ResourceLoader.load_threaded_get_status(path)
+        if ls==ResourceLoader.THREAD_LOAD_IN_PROGRESS or ls==ResourceLoader.THREAD_LOAD_LOADED:
+            MODEL_CACHE[model_name]=ResourceLoader.load_threaded_get(path)
+        else:MODEL_CACHE[model_name]=load(path)
     var asset=MODEL_CACHE[model_name] as PackedScene
     assert(asset!=null,"Imported fashion character missing: "+model_name)
     if asset==null:return
@@ -345,7 +349,7 @@ func build_avatar():
         model.scale=Vector3.ONE*factor
         model.position=Vector3(-center.x,-bounds.position.y,-center.z)*factor
     if model_name.ends_with("3d"):
-        # 3.18: Lia carries the Miora skeleton and her clips; Bianca and Helena stay static.
+        # 3.18: Lia carries the Miora skeleton and her clips; since 3.34 Bianca and Helena carry them too.
         for node in model.find_children("*","AnimationPlayer",true,false):
             var ap=node as AnimationPlayer
             if ap.has_animation("idle"):
@@ -475,6 +479,9 @@ func set_actor(name: String):
     actor=name
     anim_player=null
     static_model=null
+    lia_skel=null
+    head_bone=-1
+    chest_bone=-1
     rig_bones=0
     idle_playing=false
     if is_instance_valid(avatar):

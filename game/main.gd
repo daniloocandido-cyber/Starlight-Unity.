@@ -125,6 +125,11 @@ var shown_values=[]
 var next_hint_at=0.0
 const SPEAKER_COLORS={"NARRAÇÃO":Color("#b8862f"),"BIANCA":Color("#e0656b"),"LIA":Color("#d9488b"),"HELENA":Color("#8a3a5c")}
 const LIA_LINES=["wave","pose","hair","look","clap","cheer"]
+# 3.34: Bianca and Helena carry Lia's skeleton and clips: a gesture for each of their lines.
+const RIVAL_GESTURES={1:"look",3:"glance",4:"pose",6:"twirl",8:"look",9:"clap",10:"hair",13:"pose",14:"cheer",
+    17:"clap",18:"look",20:"glance",22:"wave",23:"pose"}
+# The runway order in the contest: the rivals walk first, Lia closes the show.
+const RUNWAY=[["bianca3d","Bianca"],["helena3d","Helena"],["lia3d","Lia"]]
 # 3.32: progression, daily gift, runway contest, music.
 const THEMES=["Jardim Secreto","Festa no Iate","Tapete Vermelho","Ensaio Fotográfico","Baile de Gala","Noite de Estreia"]
 const THEME_DESC=["Flores e romance: ousadia e elegância.","Brisa do mar: cor, frescor e ousadia.","Flashes por todo lado: brilho e glamour.","Poses e atitude: glamour com personalidade.","Clássico e impecável: elegância acima de tudo.","A grande noite: elegância e glamour juntos."]
@@ -1271,6 +1276,8 @@ func story_page():
     var speaker=SPEAKERS[beat]
     if is_instance_valid(active_hero_view) and speaker=="LIA":
         active_hero_view.call_deferred("play_action",LIA_LINES[beat%LIA_LINES.size()])
+    elif is_instance_valid(active_hero_view) and RIVAL_GESTURES.has(beat):
+        active_hero_view.call_deferred("play_action",RIVAL_GESTURES[beat])
     var act=0
     for k in range(ACTS.size()):
         if beat>=int(ACTS[k][0]):act=k
@@ -1577,6 +1584,7 @@ func contest_page():
     else:
         contest_phase="lobby"
         contest_lobby(r)
+        preload_cast()
 
 func contest_lobby(r: Rect2):
     var y0=h-470.0
@@ -1727,6 +1735,10 @@ func contest_show(r: Rect2):
     label(top,"DESFILE  •  RODADA "+str(int(res.round)),Rect2(400,0,268,66),15,GOLD,HORIZONTAL_ALIGNMENT_RIGHT,true)
     var skip=button(scene,Rect2(560,238,140,48),"Pular","",contest_skip,false)
     contest_nodes["skip"]=skip
+    # 3.34: who is on the runway now.
+    var tag=panel(scene,Rect2(18,238,300,54),Color(0.14,0.05,0.18,0.94),GOLD,18,true)
+    tag.modulate.a=0.0
+    contest_nodes["tag"]=tag
     # Judges, then the three finalists.
     var jp=panel(scene,Rect2(14,py,692,238),Color("#2a1233"),GOLD,24,true)
     contest_nodes["panel"]=jp
@@ -1755,7 +1767,9 @@ func contest_show(r: Rect2):
     var tw=scene.create_tween()
     contest_tween=tw
     tw.tween_callback(contest_step.bind("intro",false))
-    var times=[[0.5,"flash0"],[0.45,"flash1"],[0.5,"flash2"],[0.35,"flash3"],[0.4,"pose"],[0.35,"flash4"],[0.45,"flash5"],[0.6,"judges"],
+    # Bianca, then Helena, then Lia walk and pose under the flashes; then the judges.
+    var times=[[0.0,"walk0"],[0.8,"flash0"],[0.5,"pose0"],[0.6,"flash1"],[0.8,"walk1"],[0.8,"flash2"],[0.5,"pose1"],[0.6,"flash3"],
+        [0.8,"walk2"],[0.6,"flash4"],[0.5,"pose"],[0.45,"flash5"],[0.5,"flash6"],[0.6,"judges"],
         [1.0,"judge0"],[0.6,"judge1"],[0.6,"judge2"],[0.6,"total"],[0.8,"rivals"],[0.9,"place"],[1.6,"prizes"]]
     for item in times:
         tw.tween_interval(0.0 if qa else float(item[0]))
@@ -1763,8 +1777,36 @@ func contest_show(r: Rect2):
 
 func contest_skip():
     if is_instance_valid(contest_tween) and contest_tween.is_valid():contest_tween.kill()
+    # Lia closes the show: she is the one on stage for the result.
+    if page=="contest" and contest_phase=="show" and not contest_steps.has("walk2"):
+        contest_steps["walk2"]=true
+        set_walker(2,true)
     for name in ["intro","judges","judge0","judge1","judge2","total","rivals","place","prizes"]:
         contest_step(name,true)
+
+# Loads the rivals in the background while the lobby is open, so the runway swaps don't stutter.
+func preload_cast():
+    for n in ["bianca3d","helena3d"]:
+        if Wardrobe.MODEL_CACHE.has(n):continue
+        var path="res://art/characters/"+n+".glb"
+        if ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+            ResourceLoader.load_threaded_request(path)
+
+func set_walker(k: int,instant: bool):
+    if is_instance_valid(stage):
+        stage.set_actor(String(RUNWAY[k][0]))
+        if not instant:stage.play_action("twirl",0.0)
+    var tag=contest_nodes.get("tag")
+    if not is_instance_valid(tag):return
+    for c in tag.get_children():c.queue_free()
+    panel(tag,Rect2(6,6,42,42),Color("#fff1dd"),Color.TRANSPARENT,21)
+    pic(tag,RIVAL_ART[k] if k<2 else "cartoon_head",Rect2(6,6,42,42))
+    label(tag,"NA PASSARELA",Rect2(58,4,236,20),13,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
+    label(tag,String(RUNWAY[k][1]),Rect2(58,21,236,30),21,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
+    if instant or qa:tag.modulate.a=1.0
+    else:
+        tag.modulate.a=0.0
+        tag.create_tween().tween_property(tag,"modulate:a",1.0,0.25)
 
 func contest_step(name: String,instant: bool):
     if page!="contest" or contest_phase!="show" or contest_steps.has(name):return
@@ -1778,9 +1820,11 @@ func contest_step(name: String,instant: bool):
         if is_instance_valid(beams):
             if instant or qa:beams.modulate.a=1.0
             else:beams.create_tween().tween_property(beams,"modulate:a",1.0,0.6)
-        if not instant:
-            sound("applause")
-            if is_instance_valid(stage):stage.play_action("twirl",0.3)
+        if not instant:sound("applause")
+    elif name.begins_with("walk"):
+        var k=int(name.substr(4))
+        set_walker(k,instant)
+        if not instant and k>0:sound("whoosh")
     elif name.begins_with("flash"):
         if instant:return
         var k=int(name.substr(5))
@@ -1797,9 +1841,13 @@ func contest_step(name: String,instant: bool):
         t.chain().tween_callback(g.queue_free)
         if is_instance_valid(stage):stage.camera_flash(-2.2 if left else 2.2)
         sound("flash")
-    elif name=="pose":
+    elif name.begins_with("pose"):
         if not instant and is_instance_valid(stage):stage.play_action("pose",0.35)
     elif name=="judges":
+        var tag=contest_nodes.get("tag")
+        if is_instance_valid(tag):
+            if instant or qa:tag.modulate.a=0.0
+            else:tag.create_tween().tween_property(tag,"modulate:a",0.0,0.3)
         var jp=contest_nodes.get("panel")
         if is_instance_valid(jp):
             if instant or qa:jp.position.y=py
@@ -2167,9 +2215,17 @@ func run_live_test():
     await get_tree().create_timer(1.2).timeout
     await _snap("13_contest_lobby")
     start_contest()
-    await get_tree().create_timer(1.0).timeout
+    await get_tree().create_timer(1.4).timeout
+    await _snap("13_contest_bianca")
+    assert(stage.actor=="bianca3d")
+    await get_tree().create_timer(2.8).timeout
+    await _snap("13_contest_helena")
+    assert(stage.actor=="helena3d")
+    await get_tree().create_timer(2.6).timeout
     await _snap("13_contest_show")
-    await get_tree().create_timer(4.4).timeout
+    assert(stage.actor=="lia3d")
+    print("STARLIGHT_RUNWAY_TURNS")
+    await get_tree().create_timer(3.1).timeout
     await _snap("13_contest_judges")
     await get_tree().create_timer(3.0).timeout
     await _snap("13_contest_place")
@@ -2412,12 +2468,16 @@ func run_qa():
         assert(is_instance_valid(active_hero_view))
         assert(active_hero_view.actor==expected_actor)
         assert(active_hero_view.idle_playing)
+        # 3.34: all three carry the skeleton and Lia's clips (Lia adds face bones).
+        assert(active_hero_view.anim_player!=null and active_hero_view.rig_bones>=59,"Rival without rig: "+expected_actor)
+        assert(active_hero_view.anim_player.has_animation("twirl") and active_hero_view.anim_player.has_animation("pose"))
         if capture and expected_actor!="lia3d":
             await get_tree().create_timer(.75).timeout
             if active_hero_view.anim_player!=null:print("STARLIGHT_RIGGED_ACTOR ",expected_actor," clips=",active_hero_view.anim_player.get_animation_list())
             await RenderingServer.frame_post_draw
             assert(get_viewport().get_texture().get_image().save_png("user://story_"+expected_actor+".png")==OK)
     print("STARLIGHT_CARTOON_CAST_PASS")
+    print("STARLIGHT_RIVALS_RIGGED")
     # 3.33: Lia's question in act 2, the second season of missions and the sell button.
     var s2=core.snapshot()
     s2["story"]=15
