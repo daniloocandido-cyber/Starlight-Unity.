@@ -1,4 +1,4 @@
-name: Starlight Studio 3.31 - Natural hands
+name: Starlight Studio 3.32 - Desfile
 on:
   push:
     branches: [claude/starlight-3.10, claude/starlight-3.11, claude/starlight-3.12, claude/starlight-3.13, claude/starlight-3.14, claude/starlight-3.15, claude/starlight-3.16, claude/starlight-3.17, claude/starlight-3.18, claude/starlight-3.19, claude/starlight-3.20, claude/starlight-3.21]
@@ -196,6 +196,8 @@ jobs:
           grep -q STARLIGHT_CARTOON_IN_GAME_PASS out/smoke.log
           grep -q STARLIGHT_HOME_CARTOON_PASS out/smoke.log
           grep -q STARLIGHT_CARTOON_CAST_PASS out/smoke.log
+          grep -q STARLIGHT_PROGRESSION_PASS out/smoke.log
+          grep -q STARLIGHT_CONTEST_PAGE out/smoke.log
           grep -q STARLIGHT_STAGE_PERSISTENT out/smoke.log
           grep -q STARLIGHT_LIA_CLIPS out/smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load extension' out/smoke.log; then exit 1; fi
@@ -237,8 +239,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.31.apk" 2>&1 | tee out/export.log
-          APK=out/Starlight-Studio-v3.31.apk
+          godot --headless --path game --export-debug Android "$GITHUB_WORKSPACE/out/Starlight-Studio-v3.32.apk" 2>&1 | tee out/export.log
+          APK=out/Starlight-Studio-v3.32.apk
           {
             set -x
             test -s "$APK"
@@ -254,14 +256,14 @@ jobs:
           cat out/export-checks.log
       - uses: actions/upload-artifact@v4
         with:
-          name: Starlight-Studio-3.31-APK
-          path: out/Starlight-Studio-v3.31.apk
+          name: Starlight-Studio-3.32-APK
+          path: out/Starlight-Studio-v3.32.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Starlight-Studio-3.31-QA
+          name: Starlight-Studio-3.32-QA
           path: |
             out/*.log
             out/cartoon-cast-report.json
@@ -274,11 +276,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.31-build-${{ github.run_number }}"
+          TAG="v3.32-build-${{ github.run_number }}"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Starlight Studio 3.31 (build ${{ github.run_number }})" \
-            --notes "3.31: a Lia ganhou dedos de verdade: as mãos ficam relaxadas e levemente dobradas em todas as animações e se abrem no aceno, nas palmas e na comemoração. O gesto de olhar as unhas foi refeito com movimento natural: a mão sobe num arco suave ao lado do ombro, o pulso fica reto (sem a mão torta), os dedos se dobram com o polegar ao lado, ela inclina a cabeça e os olhos acompanham as unhas, gira a mão de leve e abaixa. Instala por cima sem desinstalar." \
-            out/Starlight-Studio-v3.31.apk
+            --title "Starlight Studio 3.32 (build ${{ github.run_number }})" \
+            --notes "3.32: chegou o Desfile! Cada rodada tem um tema (Jardim Secreto, Festa no Iate, Tapete Vermelho, Ensaio Fotográfico, Baile de Gala, Noite de Estreia): escolha vestido e acessório, a Lia se apresenta na passarela com holofotes e flashes, três jurados dão notas, Bianca e Helena competem e o pódio paga moedas, estrelas, XP e troféus. Níveis de verdade com XP (combinar, entregar, missões, história, desfile) e prêmio a cada nível. Presente diário com sequência de 7 dias. Música de fundo no ateliê e na passarela, efeitos sonoros novos e botão de som na tela inicial. Instala por cima sem desinstalar." \
+            out/Starlight-Studio-v3.32.apk
       - name: Push QA screenshots and logs to the qa-captures branch
         if: always()
         shell: bash

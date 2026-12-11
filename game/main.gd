@@ -103,6 +103,35 @@ var shown_values=[]
 var next_hint_at=0.0
 const SPEAKER_COLORS={"NARRAÇÃO":Color("#b8862f"),"BIANCA":Color("#e0656b"),"LIA":Color("#d9488b"),"HELENA":Color("#8a3a5c")}
 const LIA_LINES=["wave","pose","hair","look","clap","cheer"]
+# 3.32: progression, daily gift, runway contest, music.
+const THEMES=["Jardim Secreto","Festa no Iate","Tapete Vermelho","Ensaio Fotográfico","Baile de Gala","Noite de Estreia"]
+const THEME_DESC=["Flores e romance: ousadia e elegância.","Brisa do mar: cor, frescor e ousadia.","Flashes por todo lado: brilho e glamour.","Poses e atitude: glamour com personalidade.","Clássico e impecável: elegância acima de tudo.","A grande noite: elegância e glamour juntos."]
+const THEME_ART=["bow","perfume","heels","compact","necklace","crown"]
+const STYLE_NAMES=["Elegância","Glamour","Ousadia"]
+const STYLE_COLORS=[Color("#8a62d8"),Color("#e09a00"),Color("#ff4f98")]
+const JUDGES=["Madame Rosé","Leo Brilho","Nina Neon"]
+const JUDGE_ART=["necklace","crown","heels"]
+const RIVALS=["Bianca","Helena"]
+const RIVAL_ART=["cartoon_bianca_head","cartoon_helena_head"]
+const PLACE_COLORS=[Color("#ffcc33"),Color("#cfd8e6"),Color("#e09a62")]
+const MUSIC_DB=-17.0
+var modal_layer: Control
+var modal_queue=[]
+var shown_level=1
+var daily_shown=false
+var xp_label: Label
+var xp_fill: Panel
+var contest_phase="lobby"
+var contest_result={}
+var contest_steps={}
+var contest_tween: Tween
+var contest_nodes={}
+var sfx_players=[]
+var sfx_next=0
+var sfx_cache={}
+var music_player: AudioStreamPlayer
+var music_name=""
+var music_on=true
 
 func _ready():
     qa="--qa-smoke" in OS.get_cmdline_user_args() or "--qa-capture" in OS.get_cmdline_user_args() or "--qa-portraits" in OS.get_cmdline_user_args()
@@ -120,6 +149,8 @@ func _ready():
     audio=AudioStreamPlayer.new()
     audio.volume_db=-13
     add_child(audio)
+    setup_audio()
+    shown_level=core.level()
     canvas=Control.new()
     canvas.mouse_filter=Control.MOUSE_FILTER_IGNORE
     add_child(canvas)
@@ -305,10 +336,73 @@ func view3d(parent: Node,r: Rect2) -> SubViewport:
     place(view,parent,r)
     return vp
 
+func setup_audio():
+    for k in range(8):
+        var p=AudioStreamPlayer.new()
+        p.volume_db=-8.0
+        add_child(p)
+        sfx_players.append(p)
+    music_player=AudioStreamPlayer.new()
+    music_player.volume_db=-60.0
+    add_child(music_player)
+    var cfg=ConfigFile.new()
+    if cfg.load("user://settings.cfg")==OK:music_on=bool(cfg.get_value("audio","music",true))
+
+func sfx_stream(name: String) -> AudioStream:
+    if not sfx_cache.has(name):
+        var path="res://audio/"+name+".wav"
+        if not ResourceLoader.exists(path):path="res://art/"+name+".wav"
+        sfx_cache[name]=load(path) if ResourceLoader.exists(path) else null
+    return sfx_cache[name]
+
+# Several sounds can overlap (a merge while coins land): a small pool of players.
 func sound(name: String):
     if qa:return
-    audio.stream=load("res://art/"+name+".wav")
-    audio.play()
+    var stream=sfx_stream(name)
+    if stream==null:return
+    var p=sfx_players[sfx_next%sfx_players.size()]
+    sfx_next+=1
+    p.stream=stream
+    p.play()
+
+# The atelier and the runway have their own music; changing tracks crossfades.
+func play_music(name: String):
+    if qa or music_player==null:return
+    if name==music_name and (music_player.playing or not music_on):return
+    music_name=name
+    if not music_on:return
+    var path="res://audio/music_"+name+".ogg"
+    if not ResourceLoader.exists(path):return
+    var stream=load(path)
+    if stream is AudioStreamOggVorbis:stream.loop=true
+    if music_player.has_meta("fade"):
+        var old=music_player.get_meta("fade")
+        if old is Tween and old.is_valid():old.kill()
+    var t=create_tween()
+    music_player.set_meta("fade",t)
+    if music_player.playing:t.tween_property(music_player,"volume_db",-42.0,0.45)
+    t.tween_callback(_start_music.bind(stream))
+    t.tween_property(music_player,"volume_db",MUSIC_DB,1.1)
+
+func _start_music(stream: AudioStream):
+    music_player.stream=stream
+    music_player.volume_db=-42.0
+    music_player.play()
+
+func toggle_music():
+    music_on=not music_on
+    var cfg=ConfigFile.new()
+    cfg.set_value("audio","music",music_on)
+    cfg.save("user://settings.cfg")
+    if music_on:
+        var n=music_name
+        music_name=""
+        play_music(n if n!="" else "atelier")
+    elif music_player!=null:
+        var t=create_tween()
+        t.tween_property(music_player,"volume_db",-50.0,0.35)
+        t.tween_callback(music_player.stop)
+    draw_page(false)
 
 # Light haptic ticks make taps, merges and rewards feel physical on the phone.
 func haptic(ms=10,amp=0.3):
@@ -374,6 +468,12 @@ func hide_stage():
 
 func navigate(dest: String):
     if page==dest:return
+    if page=="contest" and contest_phase=="show":
+        contest_phase="lobby"
+        contest_result={}
+        if is_instance_valid(contest_tween) and contest_tween.is_valid():contest_tween.kill()
+        if is_instance_valid(modal_layer):close_modal()
+        check_level(0.5)
     page=dest
     chosen=-1
     source_cell=-1
@@ -423,6 +523,10 @@ func draw_page(animated: bool):
     drag_target=-1
     pulse_nodes=[]
     float_nodes=[]
+    xp_label=null
+    xp_fill=null
+    contest_nodes={}
+    if is_instance_valid(stage) and page!="contest":stage.set_show(false)
     match page:
         "home":home()
         "merge":merge_page()
@@ -430,11 +534,14 @@ func draw_page(animated: bool):
         "wardrobe":wardrobe_page()
         "missions":missions_page()
         "story":story_page()
+        "contest":contest_page()
     if not stage_used:
         hide_stage()
         active_hero_view=null
     header()
     navigation()
+    play_music("runway" if page=="contest" else "atelier")
+    if is_instance_valid(modal_layer):canvas.move_child(modal_layer,canvas.get_child_count()-1)
     if animated:
         scene.modulate.a=0
         scene.position.y=12
@@ -502,11 +609,10 @@ func header():
     var brand=label(top,"STARLIGHT",Rect2(106,3,386,44),37,CHAMPAGNE,HORIZONTAL_ALIGNMENT_LEFT)
     brand.add_theme_font_override("font",editorial)
     label(top,"A T E L I Ê   A U R O R A",Rect2(108,46,382,26),16,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
-    var level=1+floori(core.deliveries()/3.0)
-    label(top,"NÍVEL "+str(level),Rect2(505,9,165,28),19,IVORY,HORIZONTAL_ALIGNMENT_RIGHT,true)
+    xp_label=label(top,"NÍVEL "+str(core.level()),Rect2(485,9,185,28),19,IVORY,HORIZONTAL_ALIGNMENT_RIGHT,true)
     var progress=panel(top,Rect2(524,48,145,9),Color("#62425d"),Color.TRANSPARENT,4)
-    var filled=145.0*float(core.deliveries()%3)/3.0
-    if filled>0:panel(progress,Rect2(0,0,filled,9),GOLD,Color.TRANSPARENT,4)
+    xp_fill=panel(progress,Rect2(0,0,maxf(9.0,145.0*xp_fraction()),9),GOLD,Color.TRANSPARENT,4)
+    xp_fill.visible=xp_fraction()>0.0
     var values=[core.energy(),core.coins(),core.stars()]
     var names=["energy","coin","star"]
     for i in range(3):
@@ -521,7 +627,19 @@ func header():
         metrics.append(number)
     refresh_header()
 
+func xp_fraction() -> float:
+    var lv=core.level()
+    var a=core.level_xp(lv)
+    var b=core.level_xp(lv+1)
+    return clampf(float(core.xp()-a)/float(maxi(1,b-a)),0.0,1.0)
+
 func refresh_header():
+    if is_instance_valid(xp_label):xp_label.text="NÍVEL "+str(core.level())
+    if is_instance_valid(xp_fill):
+        var fx=xp_fraction()
+        xp_fill.visible=fx>0.0
+        var t=xp_fill.create_tween()
+        t.tween_property(xp_fill,"size:x",maxf(9.0,145.0*fx),0.0 if qa else 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
     if metrics.size()!=3:return
     var values=[core.energy(),core.coins(),core.stars()]
     shown_values=values.duplicate()
@@ -577,6 +695,22 @@ func home():
         ambient_nodes.append(p)
     button(scene,Rect2(554,174,144,108),"Camarim","dress",func():navigate("wardrobe"),true,true)
     button(scene,Rect2(554,292,144,108),"Missões","star",func():navigate("missions"),false,true)
+    # 3.32: the runway contest, with the trophies won so far.
+    var open=core.level()>=core.contest_level()
+    var show_btn=button(scene,Rect2(554,410,144,108),"Desfile","crown",func():navigate("contest"),open,true)
+    if open:
+        pulse_nodes.append(show_btn)
+        if core.trophies()>0:
+            var tb=panel(show_btn,Rect2(96,-8,52,30),Color("#d34c81"),Color("#fff5e5"),15)
+            label(tb,str(core.trophies()),Rect2(0,0,52,30),16,CREAM,HORIZONTAL_ALIGNMENT_CENTER,true)
+    else:
+        var lock=panel(show_btn,Rect2(10,6,124,30),Color(0.15,0.05,0.12,0.88),GOLD,12)
+        label(lock,"Nível "+str(core.contest_level()),Rect2(0,0,124,30),15,GOLD,HORIZONTAL_ALIGNMENT_CENTER,true)
+    var note=button(scene,Rect2(272,174,54,54),"","",toggle_music,false)
+    music_icon(note,music_on)
+    if not qa and not daily_shown and core.daily_ready(today()):
+        daily_shown=true
+        get_tree().create_timer(0.7).timeout.connect(show_daily)
     panel(scene,Rect2(30,h-408,70,3),GOLD,Color.TRANSPARENT,1)
     var title=label(scene,"Lia Moraes",Rect2(28,h-398,330,64),42,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
     title.add_theme_font_override("font",editorial)
@@ -879,6 +1013,7 @@ func deliver_order(slot: int):
         reward_burst(amount)
         confetti(Vector2(360,clampf(h*0.48,320,h-320)),30)
         shake=0.25
+        check_level(1.45)
     else:toast("Crie o item solicitado por "+CLIENTS[slot]+".")
 
 func move_item(a: int,b: int) -> bool:
@@ -894,6 +1029,7 @@ func move_item(a: int,b: int) -> bool:
             merge_caption(b)
             confetti(cell_nodes[b].position+cell_nodes[b].size/2)
             shake=0.18
+            check_level(0.55)
         return true
     return false
 
@@ -1052,6 +1188,7 @@ func mission_action(i: int):
         draw_page(false)
         sound("reward")
         toast("Missão concluída! Recompensas recebidas.")
+        check_level(0.6)
     else:
         navigate("wardrobe" if i in [3,4] else ("story" if i==5 else "merge"))
 
@@ -1100,7 +1237,564 @@ func advance_story():
         persist()
         sound("tap")
         draw_page(false)
+        check_level(0.4)
     else:navigate("merge")
+
+# ---------------------------------------------------------------- 3.32 progression
+func today() -> int:
+    var tz=Time.get_time_zone_from_system()
+    return int(floor(float(now()+int(tz.get("bias",0))*60)/86400.0))
+
+# A small drawn note (no font glyph needed); struck through when the music is off.
+func music_icon(parent: Control,on: bool):
+    var c=Color.WHITE
+    var head=panel(parent,Rect2(13,30,17,13),c,Color.TRANSPARENT,7)
+    head.rotation=-0.35
+    panel(parent,Rect2(26,12,4,27),c,Color.TRANSPARENT,2)
+    panel(parent,Rect2(26,11,13,6),c,Color.TRANSPARENT,3)
+    if not on:
+        var slash=panel(parent,Rect2(6,25,42,5),Color("#3b1530"),Color.WHITE,3)
+        slash.pivot_offset=slash.size/2
+        slash.rotation=-0.75
+
+func open_modal(build: Callable):
+    if is_instance_valid(modal_layer):
+        modal_queue.append(build)
+        return
+    modal_layer=Control.new()
+    modal_layer.size=Vector2(720,h)
+    modal_layer.z_index=40
+    modal_layer.mouse_filter=Control.MOUSE_FILTER_STOP
+    canvas.add_child(modal_layer)
+    var dim=panel(modal_layer,Rect2(0,0,720,h),Color(0.07,0.02,0.09,0.66),Color.TRANSPARENT,0)
+    dim.mouse_filter=Control.MOUSE_FILTER_STOP
+    modal_layer.modulate.a=0.0
+    var t=modal_layer.create_tween()
+    t.tween_property(modal_layer,"modulate:a",1.0,0.0 if qa else 0.18)
+    build.call(modal_layer)
+
+func close_modal():
+    if not is_instance_valid(modal_layer):return
+    var m=modal_layer
+    modal_layer=null
+    m.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    var t=m.create_tween()
+    t.tween_property(m,"modulate:a",0.0,0.0 if qa else 0.16)
+    t.tween_callback(m.queue_free)
+    if not modal_queue.is_empty():
+        var next=modal_queue.pop_front()
+        get_tree().create_timer(0.25).timeout.connect(func():open_modal(next))
+
+func pop_in(n: Control):
+    n.pivot_offset=n.size/2
+    if qa:return
+    n.scale=Vector2.ONE*0.6
+    var t=n.create_tween()
+    t.tween_property(n,"scale",Vector2.ONE,0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func burst_on(parent: Control,center: Vector2,count=30):
+    for j in range(count):
+        var c=PARTY[j%PARTY.size()]
+        var sz=9.0+float(j%3)*5.0
+        var p=panel(parent,Rect2(center-Vector2(sz,sz)/2,Vector2(sz,sz*0.6)),c,Color.TRANSPARENT,2)
+        p.pivot_offset=p.size/2
+        if qa:
+            p.queue_free()
+            continue
+        var ang=-PI/2+randf_range(-1.5,1.5)
+        var dest=center+Vector2(cos(ang),sin(ang))*randf_range(90,230)
+        var t=p.create_tween().set_parallel(true)
+        t.tween_property(p,"position",dest-p.size/2,0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+        t.tween_property(p,"rotation",randf_range(-5,5),1.0)
+        t.chain().tween_property(p,"position:y",dest.y+randf_range(80,160),0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+        t.parallel().tween_property(p,"modulate:a",0.0,0.6)
+        t.chain().tween_callback(p.queue_free)
+
+# Shows one celebration per level gained since the last check (queued, never stacked).
+func check_level(delay=0.0):
+    var lv=core.level()
+    if lv<=shown_level:return
+    var first=shown_level+1
+    shown_level=lv
+    for L in range(first,lv+1):
+        var level_now=L
+        if delay>0.0 and not qa:get_tree().create_timer(delay).timeout.connect(func():show_level_up(level_now))
+        else:show_level_up(level_now)
+
+func show_level_up(lv: int):
+    open_modal(build_level_up.bind(lv))
+
+func build_level_up(m: Control,lv: int):
+    sound("levelup")
+    haptic(60,0.7)
+    var cy=h*0.5
+    var card=panel(m,Rect2(70,cy-236,580,478),Color("#fff4e6"),GOLD,30,true)
+    pop_in(card)
+    var ribbon=panel(card,Rect2(50,-36,480,78),PLUM,Color("#ffd36e"),26,true)
+    var title=label(ribbon,"SUBIU DE NÍVEL!",Rect2(0,0,480,78),31,CHAMPAGNE,HORIZONTAL_ALIGNMENT_CENTER,true)
+    title.add_theme_font_override("font",editorial)
+    var badge=panel(card,Rect2(205,60,170,170),GOLD,Color("#fff1c7"),85,true)
+    pic(badge,"star",Rect2(10,10,150,150))
+    var num=label(badge,str(lv),Rect2(0,4,170,170),58,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
+    num.add_theme_color_override("font_shadow_color",Color("#fff6d8"))
+    num.add_theme_constant_override("shadow_offset_y",2)
+    label(card,"Você chegou ao nível "+str(lv)+"!",Rect2(10,238,560,40),27,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
+    var prizes=[["coin","+"+str(core.level_coins(lv))],["star","+"+str(core.level_stars(lv))],["energy","+"+str(core.level_energy())]]
+    for k in range(3):
+        var chip=panel(card,Rect2(36+k*172,288,160,62),Color("#ffe9c2"),Color("#efc77f"),20)
+        pic(chip,prizes[k][0],Rect2(6,3,56,56))
+        label(chip,prizes[k][1],Rect2(62,0,92,62),26,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
+    var unlock=""
+    if lv==core.contest_level():unlock="Desfile liberado: dispute a passarela!"
+    elif lv%5==0:unlock="Nível especial: estrelas extras!"
+    if unlock!="":label(card,unlock,Rect2(10,356,560,34),20,WINE,HORIZONTAL_ALIGNMENT_CENTER,true)
+    button(card,Rect2(150,398,280,62),"Continuar","",func():level_done(lv),true)
+    burst_on(m,Vector2(360,cy-150),40)
+
+func level_done(lv: int):
+    close_modal()
+    refresh_header()
+    if page=="home" and lv==core.contest_level():draw_page(false)
+
+# ---------------------------------------------------------------- 3.32 daily gift
+func show_daily():
+    if not core.daily_ready(today()) or page!="home":return
+    open_modal(build_daily.bind(core.next_streak(today())))
+
+func build_daily(m: Control,day: int):
+    sound("gift")
+    var cy=h*0.5
+    var card=panel(m,Rect2(30,cy-300,660,600),Color("#fff4e6"),GOLD,30,true)
+    pop_in(card)
+    var ribbon=panel(card,Rect2(90,-36,480,78),Color("#d34c81"),Color("#ffd1e4"),26,true)
+    var title=label(ribbon,"Presente diário",Rect2(0,0,480,78),33,Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER,true)
+    title.add_theme_font_override("font",editorial)
+    var sub="Dia "+str(day)+" de 7: volte amanhã para aumentar o prêmio!"
+    if day==1 and core.streak()>0:sub="Sequência reiniciada. Volte todo dia para crescer!"
+    label(card,sub,Rect2(14,52,632,34),19,WINE,HORIZONTAL_ALIGNMENT_CENTER,true)
+    for k in range(7):
+        var d=k+1
+        var wide=k==6
+        var r=Rect2(22+(k%4)*156,100+floori(k/4.0)*190,148,178) if not wide else Rect2(334,290,304,178)
+        var today_tile=d==day
+        var done=d<day
+        var bg=Color("#ffe08a") if today_tile else (Color("#e8f6ec") if done else Color("#f6ebf3"))
+        var tile=panel(card,r,bg,GOLD if today_tile else Color("#e3cfe0"),18,today_tile)
+        label(tile,"Dia "+str(d),Rect2(0,6,r.size.x,26),18,WINE,HORIZONTAL_ALIGNMENT_CENTER,true)
+        var items=[]
+        if core.daily_reward(d,0)>0:items.append(["coin",core.daily_reward(d,0)])
+        if core.daily_reward(d,1)>0:items.append(["energy",core.daily_reward(d,1)])
+        if core.daily_reward(d,2)>0:items.append(["star",core.daily_reward(d,2)])
+        for j in range(items.size()):
+            var iw=r.size.x/items.size()
+            pic(tile,items[j][0],Rect2(j*iw+(iw-64)/2,40,64,64))
+            label(tile,"+"+str(items[j][1]),Rect2(j*iw,108,iw,32),22,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
+        if done:
+            var ok=panel(tile,Rect2(r.size.x-44,8,36,36),MINT,Color.WHITE,18)
+            label(ok,"OK",Rect2(0,0,36,36),13,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
+        if wide:label(tile,"GRANDE PRÊMIO",Rect2(0,142,r.size.x,30),16,Color("#b8862f"),HORIZONTAL_ALIGNMENT_CENTER,true)
+    button(card,Rect2(40,500,276,74),"Resgatar","",func():claim_daily(card),true)
+    button(card,Rect2(334,500,286,74),"Depois","",close_modal,false)
+
+func claim_daily(card: Control):
+    var got=core.claim_daily(today())
+    if got<=0:
+        close_modal()
+        return
+    persist()
+    sound("reward")
+    haptic(40,0.6)
+    if is_instance_valid(card):burst_on(card.get_parent(),card.position+Vector2(330,250),36)
+    refresh_header()
+    toast("Presente do dia "+str(got)+" recebido!")
+    get_tree().create_timer(0.0 if qa else 0.5).timeout.connect(close_modal)
+
+# ---------------------------------------------------------------- 3.32 runway contest
+func fmt_score(tenths: int) -> String:
+    return str(tenths/10)+","+str(tenths%10)
+
+func style_dots(w: int) -> int:
+    return 3 if w>=5 else (2 if w>=3 else 1)
+
+# An invisible button over a card: the card itself presses in.
+func tap_area(card: Control,act: Callable) -> Button:
+    var b=Button.new()
+    b.flat=true
+    b.focus_mode=Control.FOCUS_NONE
+    var empty=StyleBoxEmpty.new()
+    for st in ["normal","hover","pressed","focus","disabled"]:b.add_theme_stylebox_override(st,empty)
+    place(b,card,Rect2(Vector2.ZERO,card.size))
+    card.pivot_offset=card.size/2
+    b.pressed.connect(act)
+    b.button_down.connect(func():_button_down(card))
+    b.button_up.connect(func():press_animation(card,false))
+    return b
+
+func wrap_label(parent: Control,txt: String,r: Rect2,sz: int,c: Color,bold=false) -> Label:
+    var n=label(parent,txt,r,sz,c,HORIZONTAL_ALIGNMENT_LEFT,bold)
+    n.clip_text=false
+    n.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    return n
+
+func light_beam(parent: Control,top: Vector2,bottom_l: Vector2,bottom_r: Vector2,c: Color) -> Polygon2D:
+    var p=Polygon2D.new()
+    p.polygon=PackedVector2Array([top+Vector2(-16,0),top+Vector2(16,0),bottom_r,bottom_l])
+    p.vertex_colors=PackedColorArray([c,c,Color(c.r,c.g,c.b,0.0),Color(c.r,c.g,c.b,0.0)])
+    var mat=CanvasItemMaterial.new()
+    mat.blend_mode=CanvasItemMaterial.BLEND_MODE_ADD
+    p.material=mat
+    parent.add_child(p)
+    return p
+
+func contest_page():
+    panel(backdrop,Rect2(0,0,720,h),Color("#1a0d20"),Color.TRANSPARENT,0)
+    var r=Rect2(0,150,720,maxf(400,h-260))
+    var st=use_stage(r,"lia3d")
+    active_hero_view=st
+    st.showcase=false
+    st.sway=0.05
+    st.auto_spin=true
+    st.set_show(true)
+    if contest_phase=="show" and not contest_result.is_empty():contest_show(r)
+    else:
+        contest_phase="lobby"
+        contest_lobby(r)
+
+func contest_lobby(r: Rect2):
+    var y0=h-470.0
+    frame_stage(r.size,(306.0-r.position.y)/r.size.y,(y0-16.0-r.position.y)/r.size.y,0.5)
+    fade(scene,Rect2(0,150,720,110),Color(0.06,0.01,0.08,0.75),Color(0.06,0.01,0.08,0))
+    fade(scene,Rect2(0,y0-130,720,130),Color(0.06,0.01,0.08,0),Color(0.06,0.01,0.08,0.8))
+    var t=core.theme()
+    var card=panel(scene,Rect2(18,160,684,130),Color(0.16,0.06,0.2,0.94),GOLD,22,true)
+    panel(card,Rect2(10,11,108,108),Color("#fff1dd"),Color("#f0c77f"),20)
+    pic(card,THEME_ART[t],Rect2(14,13,100,100))
+    label(card,"DESFILE AURORA  •  RODADA "+str(core.contests()+1),Rect2(130,8,400,26),15,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
+    var title=label(card,THEMES[t],Rect2(130,32,396,46),31,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
+    title.add_theme_font_override("font",editorial)
+    wrap_label(card,THEME_DESC[t],Rect2(130,78,396,46),16,Color("#f3dcef"))
+    for a in range(3):
+        var chip=panel(card,Rect2(534,12+a*36,140,32),STYLE_COLORS[a].darkened(0.45),STYLE_COLORS[a],12)
+        label(chip,STYLE_NAMES[a],Rect2(8,0,84,32),14,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
+        var n=style_dots(core.theme_weight(t,a))
+        for k in range(3):
+            panel(chip,Rect2(92+k*15,10,12,12),CREAM if k<n else Color(1,1,1,0.22),Color.TRANSPARENT,6)
+    for k in range(2):
+        var rc=panel(scene,Rect2(18 if k==0 else 532,306,170,72),Color(0.16,0.06,0.2,0.88),Color("#d9a7ff"),20,true)
+        panel(rc,Rect2(5,5,62,62),Color("#fff1dd"),Color.TRANSPARENT,31)
+        pic(rc,RIVAL_ART[k],Rect2(5,5,62,62))
+        label(rc,RIVALS[k],Rect2(72,6,94,30),20,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
+        label(rc,"ama "+STYLE_NAMES[1 if k==0 else 0],Rect2(72,36,96,28),14,Color("#e8c8ff"),HORIZONTAL_ALIGNMENT_LEFT,true)
+    var box=panel(scene,Rect2(14,y0,692,352),Color(1.0,0.97,0.94,0.97),GOLD,24,true)
+    label(box,"Vestido",Rect2(18,4,300,30),19,WINE,HORIZONTAL_ALIGNMENT_LEFT,true)
+    label(box,"toque para vestir ou comprar",Rect2(300,4,376,30),14,Color("#a07a9a"),HORIZONTAL_ALIGNMENT_RIGHT,false)
+    for i in range(3):
+        var idx=i
+        var owned=core.outfit_unlocked(i)
+        var on=core.outfit()==i
+        var c=panel(box,Rect2(12+i*224,36,216,104),Color("#ffe6ae") if on else Color("#fffaf6"),GOLD if on else Color("#e2cfe4"),16,on)
+        panel(c,Rect2(6,6,64,92),Color("#f5e9ed"),Color("#e1c8d4"),12)
+        pic(c,"outfit_"+str(i),Rect2(5,4,66,96))
+        wrap_label(c,OUTFT[i],Rect2(76,4,136,50),16,INK,true)
+        if owned:score_line(c,Rect2(76,58,136,38),core.style_score(i,core.look()),on)
+        else:price_line(c,Rect2(76,58,136,38),75 if i==1 else 125)
+        tap_area(c,func():contest_outfit(idx))
+    label(box,"Acessório",Rect2(18,144,300,30),19,WINE,HORIZONTAL_ALIGNMENT_LEFT,true)
+    for i in range(3):
+        var idx=i
+        var owned=core.unlocked(i)
+        var on=core.look()==i
+        var c=panel(box,Rect2(12+i*224,176,216,84),Color("#ffe6ae") if on else Color("#fffaf6"),GOLD if on else Color("#e2cfe4"),16,on)
+        pic(c,LOOK_ART[i],Rect2(4,6,72,72))
+        wrap_label(c,LOOK_NAMES[i],Rect2(78,2,134,44),15,INK,true)
+        if owned:score_line(c,Rect2(78,46,134,34),core.style_score(core.outfit(),i),on)
+        else:price_line(c,Rect2(78,46,134,34),85 if i==1 else 120)
+        tap_area(c,func():contest_look(idx))
+    var sc=core.style_score(core.outfit(),core.look())
+    var meter=panel(box,Rect2(12,268,300,76),Color("#3d1f45"),GOLD,18)
+    label(meter,"ESTILO NO TEMA",Rect2(12,4,276,24),13,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
+    label(meter,fmt_score(sc),Rect2(12,26,108,46),36,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
+    var stars_on=clampf(float(sc)/20.0,0.0,5.0)
+    for k in range(5):
+        var st=pic(meter,"star",Rect2(116+k*35,30,36,36))
+        st.modulate=Color(1,1,1,1) if float(k)+0.5<=stars_on else Color(0.5,0.4,0.55,0.55)
+    var open=core.level()>=core.contest_level()
+    var go_text="Desfilar  •  "+str(core.contest_energy()) if open else "Abre no nível "+str(core.contest_level())
+    var go=button(box,Rect2(324,268,356,76),go_text,"energy" if open else "crown",start_contest,open)
+    if open:pulse_nodes.append(go)
+
+func score_line(c: Control,r: Rect2,tenths: int,on: bool):
+    var row=Control.new()
+    place(row,c,r)
+    pic(row,"star",Rect2(0,(r.size.y-30)/2,30,30))
+    label(row,fmt_score(tenths)+("  usando" if on else ""),Rect2(32,0,r.size.x-32,r.size.y),17 if not on else 15,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
+
+func price_line(c: Control,r: Rect2,price: int):
+    var row=Control.new()
+    place(row,c,r)
+    pic(row,"coin",Rect2(0,(r.size.y-30)/2,30,30))
+    label(row,str(price)+" comprar",Rect2(32,0,r.size.x-32,r.size.y),15,WINE,HORIZONTAL_ALIGNMENT_LEFT,true)
+
+func contest_outfit(i: int):
+    if core.outfit()==i:
+        if is_instance_valid(stage):stage.play_action("twirl")
+        return
+    var was_owned=core.outfit_unlocked(i)
+    if core.choose_outfit(i):
+        persist()
+        sound("tap" if was_owned else "reward")
+        if is_instance_valid(stage):
+            stage.set_outfit(i)
+            stage.play_action("twirl")
+        draw_page(false)
+        if not was_owned:toast("Vestido comprado!")
+    else:toast("Moedas insuficientes: entregue pedidos para comprar.")
+
+func contest_look(i: int):
+    if core.look()==i:return
+    var was_owned=core.unlocked(i)
+    if core.choose(i):
+        persist()
+        sound("tap" if was_owned else "reward")
+        if is_instance_valid(stage):stage.play_action("pose")
+        draw_page(false)
+        if not was_owned:toast("Acessório comprado!")
+    else:toast("Moedas insuficientes: entregue pedidos para comprar.")
+
+func start_contest():
+    if core.level()<core.contest_level():
+        toast("O desfile abre no nível "+str(core.contest_level())+". Combine e entregue pedidos!")
+        return
+    var theme=core.theme()
+    var round_no=core.contests()+1
+    var place=core.enter_contest(now())
+    if place==-2:
+        toast("Energia insuficiente: o desfile custa "+str(core.contest_energy())+".")
+        return
+    if place<1:return
+    persist()
+    contest_result={"place":place,"judges":[core.judge_score(0),core.judge_score(1),core.judge_score(2)],
+        "rivals":[core.rival_score(0),core.rival_score(1)],"coins":core.prize_coins(),"stars":core.prize_stars(),
+        "xp":core.prize_xp(),"theme":theme,"round":round_no}
+    contest_steps={}
+    contest_phase="show"
+    sound("whoosh")
+    haptic(20,0.4)
+    draw_page(false)
+
+func contest_show(r: Rect2):
+    var res=contest_result
+    var py=h-358.0
+    frame_stage(r.size,(262.0-r.position.y)/r.size.y,(py-24.0-r.position.y)/r.size.y,0.5)
+    fade(scene,Rect2(0,150,720,150),Color(0.05,0.01,0.07,0.85),Color(0.05,0.01,0.07,0))
+    fade(scene,Rect2(0,py-190,720,190),Color(0.05,0.01,0.07,0),Color(0.05,0.01,0.07,0.92))
+    var beams=Control.new()
+    place(beams,scene,Rect2(0,0,720,h))
+    beams.modulate.a=0.0
+    light_beam(beams,Vector2(70,150),Vector2(210,py-10),Vector2(400,py-10),Color(1.0,0.86,0.66,0.30))
+    light_beam(beams,Vector2(650,150),Vector2(320,py-10),Vector2(510,py-10),Color(1.0,0.72,0.9,0.30))
+    contest_nodes["beams"]=beams
+    # The audience: silhouettes in the dark at both sides, phones up for photos.
+    for k in range(12):
+        var side=k%2
+        var col=floori(k/2.0)
+        var x=(6.0+col*34.0) if side==0 else (676.0-col*34.0)
+        var hy=py-96.0+float((k*29)%34)
+        panel(scene,Rect2(x-10,hy+30,58,90),Color("#0c0510"),Color.TRANSPARENT,24)
+        panel(scene,Rect2(x,hy,38,40),Color("#0c0510"),Color.TRANSPARENT,19)
+        if k%3==0:panel(scene,Rect2(x+(20 if side==0 else -2),hy-22,16,26),Color("#22152a"),Color("#4a3656"),4)
+    var top=panel(scene,Rect2(18,160,684,66),Color(0.14,0.05,0.18,0.94),GOLD,20,true)
+    var tt=label(top,THEMES[int(res.theme)],Rect2(16,0,460,66),29,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
+    tt.add_theme_font_override("font",editorial)
+    label(top,"DESFILE  •  RODADA "+str(int(res.round)),Rect2(400,0,268,66),15,GOLD,HORIZONTAL_ALIGNMENT_RIGHT,true)
+    var skip=button(scene,Rect2(560,238,140,48),"Pular","",contest_skip,false)
+    contest_nodes["skip"]=skip
+    # Judges, then the three finalists.
+    var jp=panel(scene,Rect2(14,py,692,238),Color("#2a1233"),GOLD,24,true)
+    contest_nodes["panel"]=jp
+    label(jp,"JURADOS",Rect2(0,4,692,30),17,GOLD,HORIZONTAL_ALIGNMENT_CENTER,true)
+    for j in range(3):
+        var jc=panel(jp,Rect2(14+j*226,36,212,122),Color("#3d1f45"),Color("#7a4e8c"),18)
+        var av=panel(jc,Rect2(8,8,58,58),Color("#fff1dd"),GOLD,29)
+        pic(av,JUDGE_ART[j],Rect2(4,4,50,50))
+        label(jc,JUDGES[j],Rect2(70,6,138,28),15,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
+        label(jc,"ama "+STYLE_NAMES[j],Rect2(70,32,138,24),13,STYLE_COLORS[j].lightened(0.35),HORIZONTAL_ALIGNMENT_LEFT,true)
+        var sb=panel(jc,Rect2(64,64,84,52),Color("#fff7e8"),GOLD,14)
+        sb.pivot_offset=sb.size/2
+        contest_nodes["judge"+str(j)]=sb
+        contest_nodes["judge_label"+str(j)]=label(sb,"?",Rect2(0,0,84,52),32,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
+    var names=["Lia",RIVALS[0],RIVALS[1]]
+    var arts=["cartoon_head",RIVAL_ART[0],RIVAL_ART[1]]
+    for k in range(3):
+        var tc=panel(jp,Rect2(14+k*226,166,212,62),Color("#d34c81") if k==0 else Color("#3d1f45"),Color("#ffd1e4") if k==0 else Color("#7a4e8c"),18)
+        tc.pivot_offset=tc.size/2
+        panel(tc,Rect2(5,4,54,54),Color("#fff1dd"),Color.TRANSPARENT,27)
+        pic(tc,arts[k],Rect2(5,4,54,54))
+        label(tc,names[k],Rect2(64,0,82,62),19,CREAM,HORIZONTAL_ALIGNMENT_LEFT,true)
+        contest_nodes["total"+str(k)]=tc
+        contest_nodes["total_label"+str(k)]=label(tc,"--",Rect2(140,0,66,62),28,CREAM,HORIZONTAL_ALIGNMENT_CENTER,true)
+    jp.position.y=h+20.0
+    var tw=scene.create_tween()
+    contest_tween=tw
+    tw.tween_callback(contest_step.bind("intro",false))
+    var times=[[0.5,"flash0"],[0.45,"flash1"],[0.5,"flash2"],[0.35,"flash3"],[0.4,"pose"],[0.35,"flash4"],[0.45,"flash5"],[0.6,"judges"],
+        [1.0,"judge0"],[0.6,"judge1"],[0.6,"judge2"],[0.6,"total"],[0.8,"rivals"],[0.9,"place"],[1.6,"prizes"]]
+    for item in times:
+        tw.tween_interval(0.0 if qa else float(item[0]))
+        tw.tween_callback(contest_step.bind(String(item[1]),false))
+
+func contest_skip():
+    if is_instance_valid(contest_tween) and contest_tween.is_valid():contest_tween.kill()
+    for name in ["intro","judges","judge0","judge1","judge2","total","rivals","place","prizes"]:
+        contest_step(name,true)
+
+func contest_step(name: String,instant: bool):
+    if page!="contest" or contest_phase!="show" or contest_steps.has(name):return
+    contest_steps[name]=true
+    var res=contest_result
+    var judges=res.judges
+    var total=int(judges[0])+int(judges[1])+int(judges[2])
+    var py=h-358.0
+    if name=="intro":
+        var beams=contest_nodes.get("beams")
+        if is_instance_valid(beams):
+            if instant or qa:beams.modulate.a=1.0
+            else:beams.create_tween().tween_property(beams,"modulate:a",1.0,0.6)
+        if not instant:
+            sound("applause")
+            if is_instance_valid(stage):stage.play_action("twirl",0.3)
+    elif name.begins_with("flash"):
+        if instant:return
+        var k=int(name.substr(5))
+        var left=k%2==0
+        var x=randf_range(20,170) if left else randf_range(550,700)
+        var y=py-randf_range(70,120)
+        var g=pic(scene,"glow",Rect2(x-70,y-70,140,140))
+        g.modulate=Color(1,1,1,0.95)
+        g.z_index=6
+        g.pivot_offset=g.size/2
+        var t=g.create_tween().set_parallel(true)
+        t.tween_property(g,"scale",Vector2.ONE*1.6,0.22)
+        t.tween_property(g,"modulate:a",0.0,0.26)
+        t.chain().tween_callback(g.queue_free)
+        if is_instance_valid(stage):stage.camera_flash(-2.2 if left else 2.2)
+        sound("flash")
+    elif name=="pose":
+        if not instant and is_instance_valid(stage):stage.play_action("pose",0.35)
+    elif name=="judges":
+        var jp=contest_nodes.get("panel")
+        if is_instance_valid(jp):
+            if instant or qa:jp.position.y=py
+            else:
+                jp.create_tween().tween_property(jp,"position:y",py,0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+                sound("drumroll")
+    elif name.begins_with("judge"):
+        var j=int(name.substr(5))
+        var sb=contest_nodes.get("judge"+str(j))
+        var sl=contest_nodes.get("judge_label"+str(j))
+        if not is_instance_valid(sb):return
+        var v=int(judges[j])
+        sl.text=str(v)
+        var c=Color("#ffd75e") if v>=9 else (Color("#c9f2d2") if v>=7 else (Color("#ffe1c9") if v>=5 else Color("#ffc9c9")))
+        sb.add_theme_stylebox_override("panel",style(c,GOLD,14))
+        if not instant and not qa:
+            sb.scale=Vector2(0.1,1.0)
+            sb.create_tween().tween_property(sb,"scale",Vector2.ONE,0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+            sound("ding")
+    elif name=="total":
+        var tl=contest_nodes.get("total_label0")
+        if is_instance_valid(tl):
+            if instant or qa:tl.text=str(total)
+            else:
+                tl.create_tween().tween_method(func(v: float):tl.text=str(int(round(v))),0.0,float(total),0.5)
+                sound("ding")
+    elif name=="rivals":
+        for k in range(2):
+            var rl=contest_nodes.get("total_label"+str(k+1))
+            if is_instance_valid(rl):rl.text=str(int(res.rivals[k]))
+        if not instant:sound("tap")
+    elif name=="place":
+        var place=int(res.place)
+        var scores=[total,int(res.rivals[0]),int(res.rivals[1])]
+        for k in range(3):
+            var tc=contest_nodes.get("total"+str(k))
+            if not is_instance_valid(tc):continue
+            # Ties: Lia first, then Bianca, then Helena (as the core decides Lia's place).
+            var rank=1
+            for o in range(3):
+                if o!=k and (scores[o]>scores[k] or (scores[o]==scores[k] and o<k)):rank+=1
+            var medal=panel(tc,Rect2(160,-14,48,32),PLACE_COLORS[rank-1],Color.WHITE,12)
+            label(medal,str(rank)+"º",Rect2(0,0,48,32),17,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
+        var banner=panel(scene,Rect2(110,300,500,108),PLACE_COLORS[place-1],Color.WHITE,30,true)
+        banner.z_index=8
+        var bt=label(banner,["1º LUGAR!","2º LUGAR","3º LUGAR"][place-1],Rect2(0,0,500,108),46,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
+        bt.add_theme_font_override("font",editorial)
+        pop_in(banner)
+        if is_instance_valid(stage):stage.play_action(["cheer","clap","hair"][place-1],0.3)
+        if place==1:
+            sound("fanfare")
+            confetti(Vector2(360,360),40)
+            haptic(60,0.7)
+        else:sound("tap")
+        var skip=contest_nodes.get("skip")
+        if is_instance_valid(skip):skip.visible=false
+    elif name=="prizes":
+        open_modal(build_prizes)
+
+func build_prizes(m: Control):
+    if contest_result.is_empty() or page!="contest":
+        close_modal()
+        return
+    var res=contest_result
+    var place=int(res.place)
+    var cy=h*0.5
+    var card=panel(m,Rect2(60,cy-262,600,524),Color("#fff4e6"),GOLD,30,true)
+    pop_in(card)
+    var ribbon=panel(card,Rect2(60,-36,480,78),PLACE_COLORS[place-1],Color.WHITE,26,true)
+    var title=label(ribbon,["Você venceu!","2º lugar","3º lugar"][place-1],Rect2(0,0,480,78),33,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
+    title.add_theme_font_override("font",editorial)
+    var lines=["Os jurados amaram o seu visual. Troféu para o Aurora!","Quase! Um visual mais certeiro para o tema leva o troféu.","Escolha peças que combinem com o tema da rodada."]
+    var msg=wrap_label(card,lines[place-1],Rect2(40,52,520,62),20,WINE,true)
+    msg.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+    var badge=panel(card,Rect2(220,120,160,160),PLACE_COLORS[place-1],Color.WHITE,80,true)
+    pic(badge,"crown" if place==1 else "star",Rect2(18,14,124,124))
+    if place==1:label(card,"Troféus: "+str(core.trophies()),Rect2(0,284,600,34),21,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
+    var prizes=[["coin","+"+str(int(res.coins))]]
+    if int(res.stars)>0:prizes.append(["star","+"+str(int(res.stars))])
+    prizes.append(["xp","+"+str(int(res.xp))])
+    var w=180.0
+    var x0=300.0-w*prizes.size()/2.0
+    for k in range(prizes.size()):
+        var chip=panel(card,Rect2(x0+k*w+6,324,w-12,62),Color("#ffe9c2"),Color("#efc77f"),20)
+        if prizes[k][0]=="xp":
+            var xb=panel(chip,Rect2(8,7,48,48),PLUM,Color("#d9a7ff"),24)
+            label(xb,"XP",Rect2(0,0,48,48),18,CHAMPAGNE,HORIZONTAL_ALIGNMENT_CENTER,true)
+        else:pic(chip,prizes[k][0],Rect2(6,3,56,56))
+        label(chip,prizes[k][1],Rect2(60,0,w-76,62),23,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
+    if place>1:
+        var t=int(res.theme)
+        var best=0
+        for a in range(3):
+            if core.theme_weight(t,a)>core.theme_weight(t,best):best=a
+        label(card,"Dica: este tema valoriza "+STYLE_NAMES[best]+".",Rect2(0,392,600,30),17,Color("#a07a9a"),HORIZONTAL_ALIGNMENT_CENTER,true)
+    button(card,Rect2(36,436,300,70),"Próxima rodada","crown",contest_next,true)
+    button(card,Rect2(350,436,214,70),"Início","",contest_home,false)
+    if place==1:burst_on(m,Vector2(360,cy-140),36)
+    refresh_header()
+
+func contest_next():
+    close_modal()
+    contest_phase="lobby"
+    contest_result={}
+    draw_page(false)
+    check_level(0.3)
+
+func contest_home():
+    close_modal()
+    contest_phase="lobby"
+    contest_result={}
+    navigate("home")
+    check_level(0.3)
 
 func cell_at(p: Vector2) -> int:
     for i in range(cell_nodes.size()):
@@ -1110,6 +1804,7 @@ func cell_at(p: Vector2) -> int:
 
 func _input(event):
     if not ready_ok or not is_instance_valid(scene):return
+    if is_instance_valid(modal_layer):return
     if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
         var p=event.position/scale_ui
         if event.pressed:
@@ -1119,7 +1814,7 @@ func _input(event):
             if page=="merge":
                 source_cell=cell_at(p)
                 dragging=false
-            if page=="home" and p.x>170 and p.x<640 and p.y>240 and p.y<h-250 and not (p.x>540 and p.y<410):hero_tap(p)
+            if page=="home" and p.x>170 and p.x<640 and p.y>240 and p.y<h-250 and not (p.x>540 and p.y<530) and not (p.y<240):hero_tap(p)
             if page=="story" and p.y>h-421 and p.y<h-214:finish_typing()
             if page in ["looks","wardrobe"] and showroom_rect.has_point(p):
                 turning=true
@@ -1288,6 +1983,7 @@ func _snap(name: String):
 
 func run_live_test():
     core.reset(now())
+    daily_shown=true
     await get_tree().create_timer(0.6).timeout
     navigate("merge")
     await get_tree().create_timer(0.4).timeout
@@ -1343,11 +2039,42 @@ func run_live_test():
     await get_tree().create_timer(0.9).timeout
     await _snap("6_wardrobe_twirl")
     await get_tree().create_timer(0.3).timeout
+    # 3.32: the runway contest, start to finish.
+    var boost=core.snapshot()
+    boost["xp"]=maxi(int(boost.get("xp",0)),40)
+    boost["energy"]=100
+    core.restore(boost,now())
+    shown_level=core.level()
+    navigate("contest")
+    await get_tree().create_timer(1.2).timeout
+    await _snap("13_contest_lobby")
+    start_contest()
+    await get_tree().create_timer(1.0).timeout
+    await _snap("13_contest_show")
+    await get_tree().create_timer(4.4).timeout
+    await _snap("13_contest_judges")
+    await get_tree().create_timer(3.0).timeout
+    await _snap("13_contest_place")
+    await get_tree().create_timer(2.0).timeout
+    await _snap("13_contest_prizes")
+    print("STARLIGHT_CONTEST place=",contest_result.get("place",0)," judges=",contest_result.get("judges",[])," rivals=",contest_result.get("rivals",[]))
+    contest_next()
+    await get_tree().create_timer(0.8).timeout
+    show_level_up(core.level())
+    await get_tree().create_timer(0.9).timeout
+    await _snap("14_level_up")
+    close_modal()
+    await get_tree().create_timer(0.4).timeout
     navigate("missions")
     await get_tree().create_timer(0.8).timeout
     navigate("home")
     await get_tree().create_timer(4.2).timeout
     await _snap("7_home_showcase_"+stage.anim_player.current_animation if stage.anim_player else "7_home")
+    show_daily()
+    await get_tree().create_timer(0.9).timeout
+    await _snap("14_daily_gift")
+    close_modal()
+    await get_tree().create_timer(0.4).timeout
     if "--capture" in OS.get_cmdline_user_args() and not stage.lia_materials.is_empty():
         # Face close-up to check the eyelids: open, half, closed.
         var r=Rect2(0,150,720,maxf(400,h-260))
@@ -1482,8 +2209,31 @@ func run_qa():
     assert(copy.outfit()==1 and copy.room_level()==1 and copy.mission_claimed(3))
     for legacy_name in ["lia_0","lia_1","lia_2","bianca","helena"]:
         assert(not ResourceLoader.exists("res://art/characters/"+legacy_name+".glb"))
+    # 3.32: levels, daily gift and the runway contest in the native core.
+    var prog=StudioCore.new()
+    prog.reset(1000)
+    assert(prog.level()==1 and prog.xp()==0)
+    assert(prog.enter_contest(1000)==-1)
+    assert(prog.daily_ready(500) and prog.claim_daily(500)==1 and not prog.daily_ready(500))
+    var boost=prog.snapshot()
+    boost["xp"]=45
+    assert(prog.restore(boost,1000) and prog.level()==2)
+    var place=prog.enter_contest(1000)
+    assert(place>=1 and place<=3 and prog.contests()==1)
+    for j in range(3):assert(prog.judge_score(j)>=1 and prog.judge_score(j)<=10)
+    var copy2=StudioCore.new()
+    assert(copy2.restore(prog.snapshot(),1000) and copy2.contests()==1 and copy2.xp()==prog.xp() and not copy2.daily_ready(500))
+    var legacy=test.snapshot()
+    legacy.erase("xp")
+    var old_save=StudioCore.new()
+    assert(old_save.restore(legacy,1000) and old_save.xp()>0)
+    for a in ["tap","merge","reward","levelup","fanfare","flash","applause","ding","whoosh","gift","drumroll"]:
+        assert(ResourceLoader.exists("res://audio/"+a+".wav"),"Missing sound "+a)
+    for m in ["atelier","runway"]:
+        assert(load("res://audio/music_"+m+".ogg") is AudioStreamOggVorbis)
+    print("STARLIGHT_PROGRESSION_PASS level=",prog.level()," xp=",prog.xp()," place=",place)
     var first_stage=null
-    for p in ["home","merge","wardrobe","looks","missions","story"]:
+    for p in ["home","merge","wardrobe","looks","missions","story","contest"]:
         page=p
         draw_page(false)
         await get_tree().process_frame
@@ -1508,6 +2258,9 @@ func run_qa():
             assert(not showroom.imported_meshes.is_empty())
             assert(showroom.idle_playing)
             print("STARLIGHT_STAGE_PERSISTENT")
+        if p=="contest":
+            assert(is_instance_valid(stage) and stage.show_mode and stage_view.visible)
+            print("STARLIGHT_CONTEST_PAGE")
         if capture:
             await get_tree().create_timer(0.42).timeout
             await RenderingServer.frame_post_draw

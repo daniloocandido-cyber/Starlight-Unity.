@@ -7,7 +7,21 @@
 namespace studio {
 constexpr int Columns=7, Rows=8, Count=Columns*Rows, Generator=-2, BeautyGenerator=-3, Locked=-1, MaxLevel=14;
 constexpr int MissionCount=6;
+constexpr int MaxPlayerLevel=60, ThemeCount=6, ContestEnergy=10, ContestLevel=2;
 inline int tier(int x){return x>0?(x-1)%7+1:0;}
+// Total XP needed to reach player level L (level 1 starts at 0): 30, 80, 150, 240, ...
+inline int levelXp(int L){if(L<=1)return 0;int n=L-1;return 30*n+10*n*(n-1);}
+inline int levelCoins(int L){return 20+10*L;}
+inline int levelStars(int L){return L%5==0?3:1;}
+constexpr int LevelEnergy=10;
+// Style of each outfit and accessory: elegance, glamour, boldness.
+constexpr int OutfitStyle[3][3]={{7,5,8},{9,7,5},{6,9,7}};
+constexpr int LookStyle[3][3]={{1,0,1},{0,2,0},{1,1,0}};
+// Each runway theme weighs the three styles (the weights add up to 10).
+// Order: Jardim Secreto, Festa no Iate, Tapete Vermelho, Ensaio Fotográfico, Baile de Gala, Noite de Estreia.
+constexpr int ThemeWeights[ThemeCount][3]={{4,1,5},{2,3,5},{3,5,2},{2,4,4},{6,3,1},{4,4,2}};
+constexpr int DailyCoins[7]={30,0,45,0,60,0,100}, DailyEnergy[7]={0,15,0,20,0,25,20}, DailyStars[7]={0,0,1,0,2,0,3};
+inline uint32_t mix(uint32_t x){x^=x>>16;x*=0x7feb352dU;x^=x>>15;x*=0x846ca68bU;x^=x>>16;return x;}
 struct Save {
     uint32_t magic=0x53544C32;
     uint32_t version=1;
@@ -17,6 +31,11 @@ struct Save {
     std::array<int,3> rounds{};
     long long updated=0;
     std::array<int,Count> cells{};
+    int xp=0, trophies=0, contests=0, lastDaily=-1, streak=0;
+    // Last runway result, for the show (not saved).
+    std::array<int,3> judge{};
+    std::array<int,2> rival{};
+    int place=0, prizeCoins=0, prizeStars=0, prizeXp=0;
     static Save fresh(long long now) {
         Save s; s.updated=now;
         s.cells={1,1,2,0,1,1,0, 2,Generator,0,2,BeautyGenerator,8,8, 1,2,1,0,0,9,8, 0,1,0,3,0,8,0,
@@ -29,6 +48,7 @@ struct Save {
             deliveries<0 || story<0 || story>12 || selectedLook<0 || selectedLook>2 || !(unlocked&1) ||
             produced<0 || merges<0 || outfit<0 || outfit>2 || room<0 || room>2 || !(outfits&1) ||
             !(outfits&(1u<<outfit)) || (outfits&~7u) || (missions&~63u))return false;
+        if(xp<0 || xp>100000000 || trophies<0 || contests<0 || contests>1000000 || lastDaily<-1 || streak<0 || streak>7)return false;
         for(int r:rounds)if(r<0||r>1000000)return false;
         int gen=0,beauty=0;
         for(int x:cells){if(x<BeautyGenerator||x>MaxLevel)return false;if(x==Generator)gen++;if(x==BeautyGenerator)beauty++;}
@@ -60,7 +80,7 @@ struct Save {
         if(a<0||b<0||a>=Count||b>=Count||a==b||cells[a]<=0||cells[b]<0)return 0;
         if(cells[b]==0){cells[b]=cells[a];cells[a]=0;return 1;}
         if(cells[a]!=cells[b]||tier(cells[b])==7)return 0;
-        ++cells[b];cells[a]=0;++merges;
+        ++cells[b];cells[a]=0;++merges;addXp(tier(cells[b])>=4?2:1);
         int row=b/Columns,col=b%Columns;
         if(tier(cells[b])>=3){
             for(int dr=-1;dr<=1;++dr)for(int dc=-1;dc<=1;++dc){
@@ -74,7 +94,8 @@ struct Save {
         if(slot<0||slot>=3)return false;
         auto i=std::find(cells.begin(),cells.end(),goal(slot));
         if(i==cells.end())return false;
-        int money=reward(slot);*i=0;coins+=money;stars+=2;++deliveries;++rounds[slot];energy=std::min(100,energy+4);return true;
+        int money=reward(slot),made=tier(*i);*i=0;coins+=money;stars+=2;++deliveries;++rounds[slot];energy=std::min(100,energy+4);
+        addXp(6+made);return true;
     }
     bool choose(int index) {
         if(index<0||index>2)return false;
@@ -107,17 +128,74 @@ struct Save {
     bool claimMission(int i){
         if(i<0||i>=MissionCount||missionClaimed(i)||missionProgress(i)<missionTarget(i))return false;
         static constexpr int coinRewards[MissionCount]={30,40,70,55,65,80};
-        missions|=1u<<i;coins+=coinRewards[i];energy=std::min(100,energy+8);stars+=1;return true;
+        missions|=1u<<i;coins+=coinRewards[i];energy=std::min(100,energy+8);stars+=1;addXp(10);return true;
     }
     bool advanceStory(){
         if(story>=12)return false;
         if(story==4&&deliveries<1)return false;
         if(story==8&&deliveries<3)return false;
-        ++story;
+        ++story;addXp(2);
         if(story==5)coins+=25;
         if(story==9)coins+=40;
         if(story==12)coins+=80;
         return true;
+    }
+    // Player level from total XP; every new level pays coins, stars and energy.
+    int level() const {int L=1;while(L<MaxPlayerLevel&&xp>=levelXp(L+1))++L;return L;}
+    int addXp(int n){
+        int before=level();
+        xp=std::min(100000000,xp+std::max(0,n));
+        int after=level();
+        for(int L=before+1;L<=after;++L){coins+=levelCoins(L);stars+=levelStars(L);energy=std::min(100,energy+LevelEnergy);}
+        return after-before;
+    }
+    // Daily gift: day is the local calendar day; consecutive days build a 7-day streak.
+    bool dailyReady(int day) const {return day>lastDaily;}
+    int nextStreak(int day) const {return (lastDaily>=0&&day==lastDaily+1)?streak%7+1:1;}
+    int claimDaily(int day){
+        if(!dailyReady(day))return 0;
+        streak=nextStreak(day);lastDaily=day;
+        int k=streak-1;coins+=DailyCoins[k];energy=std::min(100,energy+DailyEnergy[k]);stars+=DailyStars[k];
+        return streak;
+    }
+    // Runway contest: the theme of this round weighs the style of the outfit and accessory she wears.
+    int theme() const {return contests%ThemeCount;}
+    int styleScore(int o,int l) const {
+        if(o<0||o>2||l<0||l>2)return 0;
+        int t=theme(),s=0;
+        for(int a=0;a<3;++a)s+=ThemeWeights[t][a]*(OutfitStyle[o][a]+LookStyle[l][a]);
+        return s;   // tenths of a point, 0..110
+    }
+    int enterContest(long long now){
+        if(level()<ContestLevel)return -1;
+        refill(now);
+        if(energy<ContestEnergy)return -2;
+        if(energy==100)updated=now;
+        energy-=ContestEnergy;
+        int o=outfit,l=selectedLook,t=theme(),total=0;
+        int base=styleScore(o,l)-10+3*room+std::min(10,level()-1);
+        for(int j=0;j<3;++j){
+            // Judge j cares most about style j; a little taste of the day on top.
+            uint32_t h=mix(uint32_t(contests)*2654435761u+uint32_t(j)*40503u+17u);
+            int v=base+(OutfitStyle[o][j]+LookStyle[l][j]-7)*10/3+int(h%3)*10-10;
+            judge[j]=std::clamp((v+5)/10,1,10);
+            total+=judge[j];
+        }
+        for(int r=0;r<2;++r){
+            // Bianca loves glamour, Helena elegance; both get stronger round after round.
+            uint32_t h=mix(uint32_t(contests)*2246822519u+uint32_t(r)*3266489917u+7u);
+            int affinity=ThemeWeights[t][r==0?1:0]>=4?2:0;
+            rival[r]=std::clamp(18+std::min(6,contests/4)+affinity+int(h%5)-2,12,29);
+        }
+        place=1+int(rival[0]>total)+int(rival[1]>total);
+        prizeCoins=place==1?50+5*std::min(contests,10):(place==2?25:10);
+        prizeStars=place==1?3:(place==2?1:0);
+        prizeXp=place==1?20:(place==2?12:6);
+        coins+=prizeCoins;stars+=prizeStars;
+        if(place==1)++trophies;
+        ++contests;
+        addXp(prizeXp);
+        return place;
     }
 };
 }

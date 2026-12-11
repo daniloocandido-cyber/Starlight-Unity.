@@ -58,6 +58,12 @@ var cam_target_look=Vector3(0,1.31,0)
 var cam_target_fov=33.0
 var blink_t=-1.0
 var next_blink=1.5
+# 3.32: runway set for the Desfile (contest); the dressing room hides while it shows.
+var stage_env: Environment
+var show_root: Node3D
+var show_mode=false
+var flash_light: OmniLight3D
+var show_spots=[]
 
 func material(c: String,metal=0.0,rough=0.6) -> StandardMaterial3D:
     var m=StandardMaterial3D.new()
@@ -153,6 +159,7 @@ func _ready():
     env.adjustment_contrast=1.04
     var world=WorldEnvironment.new()
     world.environment=env
+    stage_env=env
     add_child(world)
     camera=Camera3D.new()
     camera.position=cam_pos
@@ -506,6 +513,70 @@ func set_room(level: int):
         remove_child(room_root)
         room_root.queue_free()
     build_room()
+    room_root.visible=not show_mode
+
+func glow_material(c: String,energy: float) -> StandardMaterial3D:
+    var m=material(c,0.0,0.4)
+    m.emission_enabled=true
+    m.emission=Color(c)
+    m.emission_energy_multiplier=energy
+    return m
+
+func build_show():
+    show_root=Node3D.new()
+    add_child(show_root)
+    box(show_root,Vector3(0,-0.08,0),Vector3(14,0.12,14),material("#1b0d22",0.2,0.3))
+    # Glossy runway toward the audience, edged with pink light.
+    box(show_root,Vector3(0,-0.005,2.2),Vector3(1.8,0.05,8.0),material("#3b1d46",0.45,0.14))
+    var neon=glow_material("#ff5fa2",2.4)
+    for x in [-0.92,0.92]:box(show_root,Vector3(x,0.03,2.2),Vector3(0.04,0.03,8.0),neon)
+    box(show_root,Vector3(0,2.4,-2.2),Vector3(14,5.0,0.2),material("#25102c",0.0,0.82))
+    # An arch of bulbs frames her; violet light columns line the back wall.
+    var bulb=glow_material("#ffd9a0",2.6)
+    var gold=material("#d0a465",0.55,0.3)
+    for j in range(19):
+        var a=PI*j/18.0
+        oval(show_root,Vector3(cos(a)*1.35,1.9+sin(a)*1.35,-2.05),Vector3.ONE*0.1,bulb)
+    for k in range(7):
+        for x in [-1.35,1.35]:oval(show_root,Vector3(x,0.22+k*0.27,-2.05),Vector3.ONE*0.1,bulb)
+    torus(show_root,Vector3(0,1.9,-2.09),1.35,0.035,gold,true)
+    var strip=glow_material("#a77bff",1.7)
+    for x in [-4.2,-3.3,-2.4,2.4,3.3,4.2]:box(show_root,Vector3(x,2.3,-2.07),Vector3(0.07,4.2,0.05),strip)
+    # Two follow spots from the gallery; a white flash light for the photographers.
+    for sx in [-2.8,2.8]:
+        var spot=SpotLight3D.new()
+        spot.light_color=Color("#ffe8cf") if sx<0 else Color("#ffc6e8")
+        spot.light_energy=5.5
+        spot.spot_range=14.0
+        spot.spot_angle=17.0
+        show_root.add_child(spot)
+        spot.position=Vector3(sx,5.2,3.4)
+        spot.look_at(Vector3(0,1.25,0))
+        show_spots.append(spot)
+    flash_light=OmniLight3D.new()
+    flash_light.light_color=Color("#f3f6ff")
+    flash_light.light_energy=0.0
+    flash_light.omni_range=10.0
+    show_root.add_child(flash_light)
+    flash_light.position=Vector3(0,1.6,3.4)
+
+func set_show(on: bool):
+    if on==show_mode:return
+    show_mode=on
+    if on and not is_instance_valid(show_root):build_show()
+    if is_instance_valid(show_root):show_root.visible=on
+    if is_instance_valid(room_root):room_root.visible=not on
+    if stage_env:
+        stage_env.background_color=Color("#150a1a") if on else Color("#423047")
+        stage_env.ambient_light_energy=0.52 if on else 0.67
+
+# A photographer's flash from the audience lights her for a split second.
+func camera_flash(x: float):
+    if not show_mode or not is_instance_valid(flash_light):return
+    flash_light.position=Vector3(x,1.5,3.6)
+    var t=flash_light.create_tween()
+    t.tween_property(flash_light,"light_energy",4.0,0.03)
+    t.tween_property(flash_light,"light_energy",0.0,0.2)
 
 # Places the character between two rows of the view (fractions from the top), looking level.
 func frame(view: Vector2, head_frac: float, feet_frac: float, center_frac=0.5, fov=30.0, snap=false):

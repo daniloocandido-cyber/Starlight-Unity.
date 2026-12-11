@@ -1,3 +1,11 @@
-# Starlight Studio 3.5 - Aurora visual polish
-Experimental continuation of the successfully built 3.4 cartoon preview. New jewel-tone page backgrounds, champagne accents, dark resource HUD and dock, contrasting button states, sewing/beauty tile colors and refreshed room colors, gold wall inlays, three-point lighting with a single shadow-casting key.
-Preserves the existing C++ gameplay, save format, imported models, skeletal and facial clips, licenses, and separate Android package. The Rain character remains a licensed technical preview; no new final character mesh or animation clip is claimed. CI validates the project, exports the signed Android test APK, and captures actual desktop renderer screenshots. Device performance and final artistic quality require testing.
+# Starlight Studio 3.32 - Desfile
+Android merge and fashion game (Godot 4.5 + C++ GDExtension). Lia runs the Ateliê Aurora: merge sewing and beauty items, deliver client orders, dress her in the 3D fitting room, follow the story and compete in the Desfile.
+
+- Merge board with two chains (sewing, beauty), three client orders, missions, story (act 1).
+- Player levels from XP (merges, deliveries, missions, story, contests) with a prize at every level.
+- Desfile: six rotating themes weigh elegance, glamour and boldness; the outfit and accessory she wears set her score, three judges vote, rivals Bianca and Helena compete, the podium pays coins, stars, XP and trophies.
+- Daily gift with a 7-day streak.
+- Music and sound effects are synthesized by `tools/make_audio.py` (numpy, scipy, ffmpeg) into `game/audio`.
+- Lia is rigged on the Miora skeleton with finger bones added by `tools/lia_rig_apply.py`; her clips are authored in `tools/anim`.
+
+CI builds the extension, rigs Lia, runs the native and in-engine tests, exports the signed APK and publishes it as a release.

@@ -21,5 +21,45 @@ int main(){
  assert(s.upgradeRoom()&&s.room==1&&s.claimMission(4));
  s.story=8;assert(!s.advanceStory());s.deliveries=3;assert(s.advanceStory()&&s.story==9);
  s.cells[11]=0;s.addBeautyGenerator();assert(s.valid());
- std::cout<<"PASS: two chains, independent orders, missions, wardrobe, room and save migration\n";
+ // Levels: 30 XP reach level 2 and pay coins, a star and energy.
+ Save p=Save::fresh(5000);assert(p.level()==1&&p.xp==0);
+ int c0=p.coins,st0=p.stars;p.energy=50;
+ assert(p.addXp(29)==0&&p.level()==1);
+ assert(p.addXp(1)==1&&p.level()==2&&p.coins==c0+levelCoins(2)&&p.stars==st0+1&&p.energy==60);
+ assert(levelXp(3)==80&&levelXp(4)==150);
+ // Merging and delivering give XP.
+ int x0=p.xp;p.cells[0]=1;p.cells[1]=1;assert(p.move(0,1)==2&&p.xp==x0+1);
+ x0=p.xp;p.cells[2]=p.goal(0);int made=tier(p.goal(0));assert(p.deliver(0)&&p.xp==x0+6+made);
+ // Daily gift: one per day, consecutive days build the streak, a gap restarts it.
+ Save d=Save::fresh(5000);d.energy=10;
+ assert(d.dailyReady(100)&&d.claimDaily(100)==1&&!d.dailyReady(100)&&d.claimDaily(100)==0);
+ assert(d.claimDaily(101)==2&&d.energy==25&&d.claimDaily(103)==1);
+ for(int k=104;k<=109;k++)d.claimDaily(k);
+ assert(d.streak==7&&d.claimDaily(110)==1&&d.valid());
+ // Runway contest: locked before level 2, costs energy, pays by place, results are fixed per round.
+ Save r=Save::fresh(5000);assert(r.enterContest(5000)==-1);
+ r.addXp(30);r.energy=5;assert(r.enterContest(5000)==-2);
+ r.energy=100;r.outfits=7;r.unlocked=7;
+ Save twin=r;
+ int pl=r.enterContest(5000);assert(pl>=1&&pl<=3&&r.energy==90&&r.contests==1);
+ int pl2=twin.enterContest(5000);assert(pl2==pl&&twin.judge==r.judge&&twin.rival==r.rival);
+ for(int j=0;j<3;j++)assert(r.judge[j]>=1&&r.judge[j]<=10);
+ assert(r.valid());
+ // The right outfit for the theme matters: best choice wins most rounds, worst choice rarely.
+ int bestWins=0,worstWins=0;
+ for(int pass=0;pass<2;pass++){
+  Save q=Save::fresh(5000);q.addXp(30);q.outfits=7;q.unlocked=7;
+  for(int round=0;round<60;round++){
+   q.energy=100;
+   int bo=0,bl=0,wo=0,wl=0,bs=-1,ws=1000;
+   for(int o=0;o<3;o++)for(int l=0;l<3;l++){int sc=q.styleScore(o,l);if(sc>bs){bs=sc;bo=o;bl=l;}if(sc<ws){ws=sc;wo=o;wl=l;}}
+   q.outfit=pass==0?bo:wo;q.selectedLook=pass==0?bl:wl;
+   int place=q.enterContest(5000);
+   if(place==1)(pass==0?bestWins:worstWins)++;
+  }
+  assert(q.valid()&&q.contests==60);
+ }
+ std::cout<<"contest wins in 60 rounds: best outfit "<<bestWins<<", worst outfit "<<worstWins<<std::endl;
+ assert(bestWins>=30&&worstWins<bestWins/2);
+ std::cout<<"PASS: two chains, independent orders, missions, wardrobe, room, save migration, levels, daily gift and runway contest\n";
 }
