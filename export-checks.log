@@ -1,0 +1,45 @@
++ test -s out/Starlight-Studio-v3.36.apk
++ /usr/local/lib/android/sdk/build-tools/35.0.0/apksigner verify --verbose out/Starlight-Studio-v3.36.apk
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
++ /usr/local/lib/android/sdk/build-tools/35.0.0/aapt dump badging out/Starlight-Studio-v3.36.apk
++ head -20
+AndroidManifest.xml:0: error: failed to read attribute 'android:required': attribute is not an integer value
+package: name='br.com.starlight.studio.cartoonpreview' versionCode='41' versionName='3.36' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+install-location:'auto'
+sdkVersion:'24'
+targetSdkVersion:'35'
+application-label:'Starlight Studio'
+application-label-af:'Starlight Studio'
+application-label-am:'Starlight Studio'
+application-label-ar:'Starlight Studio'
+application-label-as:'Starlight Studio'
+application-label-az:'Starlight Studio'
+application-label-be:'Starlight Studio'
+application-label-bg:'Starlight Studio'
+application-label-bn:'Starlight Studio'
+application-label-bs:'Starlight Studio'
+application-label-ca:'Starlight Studio'
+application-label-cs:'Starlight Studio'
+application-label-da:'Starlight Studio'
+application-label-de:'Starlight Studio'
+application-label-el:'Starlight Studio'
+application-label-en:'Starlight Studio'
++ unzip -l out/Starlight-Studio-v3.36.apk
++ grep lib/arm64-v8a/libstudio
+   846048  2026-12-11 16:03   lib/arm64-v8a/libstudio.android.template_debug.arm64.so
++ unzip -tq out/Starlight-Studio-v3.36.apk
+No errors detected in compressed data of out/Starlight-Studio-v3.36.apk.
++ unzip -Z1 out/Starlight-Studio-v3.36.apk
++ grep -E '/(lia_[012]|bianca|helena)\.glb(\.|$)'
++ sha256sum out/Starlight-Studio-v3.36.apk
+26298754011bc1f4491056aea626f0c8ac2190a2b649b468fe5af1ccc26e7d3c  out/Starlight-Studio-v3.36.apk
++ ls -lh out/Starlight-Studio-v3.36.apk
+-rw-r--r-- 1 runner runner 76M Dec 11 16:03 out/Starlight-Studio-v3.36.apk
++ set +x

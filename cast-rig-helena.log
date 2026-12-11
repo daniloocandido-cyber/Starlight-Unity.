@@ -1,0 +1,17 @@
+STARLIGHT_LIA_UV_REPAIR 5236 triangles re-mapped, 4022 painted flat
+STARLIGHT_LIA_PADDED 43.4 % of the atlas was gutter
+STARLIGHT_CAST_ARMPIT lia [0.673, 0.078] rival [0.7, 0.086]
+STARLIGHT_CAST_TRANSFER helena verts 368559 median_gap_mm 8.7 vertical_scale 1.038
+STARLIGHT_CAST_HAIR helena 0 verts
+STARLIGHT_CAST_ARM_CLAMP helena 14738 weights moved off the arms
+STARLIGHT_CAST_ARM_GEODESIC 1818 welded points gave arm weight back
+STARLIGHT_LIA_WEIGHT_SMOOTH 18442 welded verts relaxed
+STARLIGHT_LIA_THUMB R verts 796
+STARLIGHT_LIA_SPREAD R [-35.3, 0.0, 9.9, 13.4]
+STARLIGHT_LIA_FINGERS R fingers t [-0.0223, 0.0105, 0.0333, 0.0444] thumb verts 113 finger verts 4389 knuckle s 0.0335 tip s 0.0944
+STARLIGHT_LIA_THUMB L verts 2912
+STARLIGHT_LIA_SPREAD L [53.2, 0.0, -9.5, -12.8]
+STARLIGHT_LIA_FINGERS L fingers t [0.0276, -0.0047, -0.0274, -0.0386] thumb verts 404 finger verts 4109 knuckle s 0.0336 tip s 0.0948
+STARLIGHT_CAST_THUMB helena L kept rigid 0.019 0.033
+STARLIGHT_CAST_THUMB helena R ok 0.013 0.021
+STARLIGHT_CAST_RIG_PASS helena game/art/characters/helena3d.glb 28.6 MB bones 59 clips ['idle', 'idle2', 'calm', 'nails', 'glance', 'clap', 'cheer', 'wave', 'twirl', 'pose', 'look', 'hair']

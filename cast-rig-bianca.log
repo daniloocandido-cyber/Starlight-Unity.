@@ -1,0 +1,17 @@
+STARLIGHT_LIA_UV_REPAIR 16718 triangles re-mapped, 9553 painted flat
+STARLIGHT_LIA_PADDED 46.2 % of the atlas was gutter
+STARLIGHT_CAST_ARMPIT lia [0.673, 0.078] rival [0.676, 0.084]
+STARLIGHT_CAST_TRANSFER bianca verts 390266 median_gap_mm 11.6 vertical_scale 1.004
+STARLIGHT_CAST_HAIR bianca 130565 verts
+STARLIGHT_CAST_ARM_CLAMP bianca 8476 weights moved off the arms
+STARLIGHT_CAST_ARM_GEODESIC 2486 welded points gave arm weight back
+STARLIGHT_LIA_WEIGHT_SMOOTH 19910 welded verts relaxed
+STARLIGHT_LIA_THUMB R verts 863
+STARLIGHT_LIA_SPREAD R [5.7, 0.0, -1.5, -1.5]
+STARLIGHT_LIA_FINGERS R fingers t [0.0005, -0.0148, -0.0283, -0.038] thumb verts 290 finger verts 2023 knuckle s 0.041 tip s 0.0901
+STARLIGHT_LIA_THUMB L verts 817
+STARLIGHT_LIA_SPREAD L [-5.3, 0.0, 2.3, 2.7]
+STARLIGHT_LIA_FINGERS L fingers t [-0.0189, -0.0033, 0.0099, 0.0205] thumb verts 267 finger verts 2160 knuckle s 0.0344 tip s 0.0848
+STARLIGHT_CAST_THUMB bianca L ok 0.009 0.021
+STARLIGHT_CAST_THUMB bianca R ok 0.009 0.024
+STARLIGHT_CAST_RIG_PASS bianca game/art/characters/bianca3d.glb 30.5 MB bones 59 clips ['idle', 'idle2', 'calm', 'nails', 'glance', 'clap', 'cheer', 'wave', 'twirl', 'pose', 'look', 'hair']

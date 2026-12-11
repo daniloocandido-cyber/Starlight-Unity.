@@ -1,0 +1,20 @@
+STARLIGHT_LIA_EYE_BAKE game/art/characters/lia3d_eyes.png [{'eye': 0, 'iris_center': (0.152, -0.279), 'iris_r': 0.477, 'open_x': (-0.787, 0.787), 'rest_error': 0.0038}, {'eye': 1, 'iris_center': (-0.185, -0.254), 'iris_r': 0.46, 'open_x': (-0.792, 0.68), 'rest_error': 0.0037}]
+STARLIGHT_LIA_UV_REPAIR 3591 triangles re-mapped, 2875 painted flat
+STARLIGHT_LIA_PADDED 43.9 % of the atlas was gutter
+STARLIGHT_LIA_FLIPPED 3647 of 203406 triangles turned outwards
+STARLIGHT_LIA_HAIR 120924 hair verts off the arms
+STARLIGHT_LIA_WEIGHT_SMOOTH 24135 welded verts relaxed
+STARLIGHT_LIA_HAIR_SHOULDER 20682 hair verts by the shoulders pinned to the head/spine
+STARLIGHT_LIA_FACE bones ['Mouth_R', 'Mouth_L', 'Brow_R', 'Brow_L', 'Jaw'] skinned verts 18089 marks {'Mouth_R': (np.float64(-0.0248), 0.8165), 'Mouth_L': (np.float64(0.0243), 0.8158), 'Jaw': (np.float64(-0.0003), 0.8075), 'Brow_R': (-0.0396, 0.892), 'Brow_L': (0.0397, 0.8933)}
+STARLIGHT_LIA_THUMB R verts 793
+STARLIGHT_LIA_SPREAD R [1.3, 0.0, -6.3, -12.4]
+STARLIGHT_LIA_FINGERS R fingers t [0.0374, 0.0201, 0.0037, -0.0099] thumb verts 123 finger verts 2793 knuckle s 0.0475 tip s 0.094
+STARLIGHT_LIA_THUMB L verts 934
+STARLIGHT_LIA_SPREAD L [-2.2, 0.0, 8.4, 11.1]
+STARLIGHT_LIA_FINGERS L fingers t [-0.0445, -0.0278, -0.011, 0.0034] thumb verts 52 finger verts 2742 knuckle s 0.043 tip s 0.0896
+STARLIGHT_LIA_NOSTRILS 336 texels shaded
+STARLIGHT_LIA_HEM 173 texels to fabric, 47 to skin
+STARLIGHT_LIA_EYES 7593 eye verts
+STARLIGHT_LIA_TOP_MASK 31255 verts
+STARLIGHT_LIA_TRANSFER verts 347946 tris 203406 scale 0.8672 median_dist_mm 1.27
+STARLIGHT_LIA_RIG_PASS game/art/characters/lia3d.glb 28.1 MB clips ['idle', 'idle2', 'calm', 'nails', 'glance', 'clap', 'cheer', 'wave', 'twirl', 'pose', 'look', 'hair']
