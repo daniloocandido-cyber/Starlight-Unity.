@@ -61,5 +61,24 @@ int main(){
  }
  std::cout<<"contest wins in 60 rounds: best outfit "<<bestWins<<", worst outfit "<<worstWins<<std::endl;
  assert(bestWins>=30&&worstWins<bestWins/2);
- std::cout<<"PASS: two chains, independent orders, missions, wardrobe, room, save migration, levels, daily gift and runway contest\n";
+ // Act 2: a Desfile win and six deliveries open the way; two choices pay different prizes.
+ Save st=Save::fresh(5000);st.story=12;
+ for(int b=12;b<15;b++)assert(st.advanceStory());
+ assert(st.story==15&&!st.advanceStory()&&st.storyChoice(0)==-1);
+ int coinsBefore=st.coins;assert(st.chooseStory(1)&&st.story==16&&st.storyChoice(0)==1&&st.coins==coinsBefore+40);
+ assert(st.storyBlocked()&&!st.advanceStory());st.trophies=1;
+ coinsBefore=st.coins;assert(st.advanceStory()&&st.story==17&&st.coins>=coinsBefore+50);
+ assert(st.advanceStory()&&st.advanceStory()&&st.story==19);
+ int starsBefore=st.stars;assert(st.chooseStory(0)&&st.storyChoice(1)==0&&st.stars>=starsBefore+2);
+ assert(st.story==20&&st.storyBlocked());st.deliveries=6;
+ while(st.story<StoryEnd)assert(st.advanceStory());
+ assert(!st.advanceStory()&&!st.chooseStory(0)&&st.valid());
+ // Season 2 missions wait for the first season.
+ Save ms=Save::fresh(5000);ms.contests=3;assert(!ms.claimMission(6));
+ ms.missions=63;assert(ms.seasonTwo()&&ms.claimMission(6)&&ms.missionClaimed(6)&&ms.valid());
+ // Selling frees a cell and pays by tier.
+ Save sl=Save::fresh(5000);sl.cells[3]=5;int c1=sl.coins;
+ assert(sl.sell(3)==Save::sellValue(5)&&sl.cells[3]==0&&sl.coins==c1+11&&sl.sell(3)==0);
+ for(int i=0;i<Count;i++)if(sl.cells[i]<0){assert(sl.sell(i)==0&&sl.cells[i]<0);break;}
+ std::cout<<"PASS: two chains, independent orders, missions, wardrobe, room, save migration, levels, daily gift, runway contest, act 2, season 2 and selling\n";
 }

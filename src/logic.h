@@ -6,7 +6,7 @@
 
 namespace studio {
 constexpr int Columns=7, Rows=8, Count=Columns*Rows, Generator=-2, BeautyGenerator=-3, Locked=-1, MaxLevel=14;
-constexpr int MissionCount=6;
+constexpr int MissionCount=12, StoryEnd=24;
 constexpr int MaxPlayerLevel=60, ThemeCount=6, ContestEnergy=10, ContestLevel=2;
 inline int tier(int x){return x>0?(x-1)%7+1:0;}
 // Total XP needed to reach player level L (level 1 starts at 0): 30, 80, 150, 240, ...
@@ -31,7 +31,7 @@ struct Save {
     std::array<int,3> rounds{};
     long long updated=0;
     std::array<int,Count> cells{};
-    int xp=0, trophies=0, contests=0, lastDaily=-1, streak=0;
+    int xp=0, trophies=0, contests=0, lastDaily=-1, streak=0, storyChoices=0, sold=0;
     // Last runway result, for the show (not saved).
     std::array<int,3> judge{};
     std::array<int,2> rival{};
@@ -45,10 +45,11 @@ struct Save {
     }
     bool valid() const {
         if(magic!=0x53544C32 || version!=1 || coins<0 || energy<0 || energy>100 || stars<0 ||
-            deliveries<0 || story<0 || story>12 || selectedLook<0 || selectedLook>2 || !(unlocked&1) ||
+            deliveries<0 || story<0 || story>StoryEnd || selectedLook<0 || selectedLook>2 || !(unlocked&1) ||
             produced<0 || merges<0 || outfit<0 || outfit>2 || room<0 || room>2 || !(outfits&1) ||
-            !(outfits&(1u<<outfit)) || (outfits&~7u) || (missions&~63u))return false;
+            !(outfits&(1u<<outfit)) || (outfits&~7u) || (missions&~4095u))return false;
         if(xp<0 || xp>100000000 || trophies<0 || contests<0 || contests>1000000 || lastDaily<-1 || streak<0 || streak>7)return false;
+        if((storyChoices&~15) || sold<0)return false;
         for(int r:rounds)if(r<0||r>1000000)return false;
         int gen=0,beauty=0;
         for(int x:cells){if(x<BeautyGenerator||x>MaxLevel)return false;if(x==Generator)gen++;if(x==BeautyGenerator)beauty++;}
@@ -118,27 +119,57 @@ struct Save {
     int missionProgress(int i)const{
         switch(i){case 0:return produced;case 1:return merges;case 2:return deliveries;
         case 3:return int(bool(outfits&2))+int(bool(outfits&4));
-        case 4:return room;case 5:return story;default:return 0;}
+        case 4:return room;case 5:return story;
+        // Season 2: the runway, trophies, a busy atelier, skilled hands, experience, the festival.
+        case 6:return contests;case 7:return trophies;case 8:return deliveries;
+        case 9:return merges;case 10:return level();case 11:return story;default:return 0;}
     }
+    // Season 2 opens once every mission of the first season was claimed.
+    bool seasonTwo()const{return (missions&63u)==63u;}
     int missionTarget(int i)const{
-        static constexpr int targets[MissionCount]={8,6,3,1,1,5};
+        static constexpr int targets[MissionCount]={8,6,3,1,1,5,3,2,10,40,5,StoryEnd};
         return i>=0&&i<MissionCount?targets[i]:0;
     }
     bool missionClaimed(int i)const{return i>=0&&i<MissionCount&&(missions&(1u<<i));}
     bool claimMission(int i){
         if(i<0||i>=MissionCount||missionClaimed(i)||missionProgress(i)<missionTarget(i))return false;
-        static constexpr int coinRewards[MissionCount]={30,40,70,55,65,80};
+        if(i>=6&&!seasonTwo())return false;
+        static constexpr int coinRewards[MissionCount]={30,40,70,55,65,80,60,90,80,70,100,120};
         missions|=1u<<i;coins+=coinRewards[i];energy=std::min(100,energy+8);stars+=1;addXp(10);return true;
     }
-    bool advanceStory(){
-        if(story>=12)return false;
-        if(story==4&&deliveries<1)return false;
-        if(story==8&&deliveries<3)return false;
-        ++story;addXp(2);
+    // Story: beats 0..StoryEnd. Some beats wait for the atelier (deliveries, a Desfile win);
+    // beats 15 and 19 ask Lia a question with two answers (chooseStory).
+    bool storyBlocked()const{
+        return (story==4&&deliveries<1)||(story==8&&deliveries<3)||(story==16&&trophies<1)||(story==20&&deliveries<6);
+    }
+    static bool choiceBeat(int b){return b==15||b==19;}
+    int storyChoice(int k)const{return k<0||k>1||!(storyChoices&(1<<(2*k)))?-1:(storyChoices>>(2*k+1))&1;}
+    void storyReward(){
         if(story==5)coins+=25;
         if(story==9)coins+=40;
         if(story==12)coins+=80;
+        if(story==17)coins+=50;
+        if(story==StoryEnd){coins+=120;stars+=3;}
+    }
+    bool advanceStory(){
+        if(story>=StoryEnd||storyBlocked()||choiceBeat(story))return false;
+        ++story;addXp(2);storyReward();
         return true;
+    }
+    bool chooseStory(int option){
+        if(!choiceBeat(story)||option<0||option>1)return false;
+        int k=story==15?0:1;
+        storyChoices|=(1<<(2*k))|(option<<(2*k+1));
+        if(k==0){if(option==0)addXp(20);else coins+=40;}
+        else{if(option==0)stars+=2;else energy=std::min(100,energy+15);}
+        ++story;addXp(2);storyReward();
+        return true;
+    }
+    // Selling frees a cell when the board is full; better items are worth more.
+    static int sellValue(int v){static constexpr int value[8]={0,1,2,4,7,11,16,22};return v>0?value[tier(v)]:0;}
+    int sell(int i){
+        if(i<0||i>=Count||cells[i]<=0)return 0;
+        int v=sellValue(cells[i]);cells[i]=0;coins+=v;++sold;return v;
     }
     // Player level from total XP; every new level pays coins, stars and energy.
     int level() const {int L=1;while(L<MaxPlayerLevel&&xp>=levelXp(L+1))++L;return L;}

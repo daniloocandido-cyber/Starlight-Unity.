@@ -72,6 +72,13 @@ protected:
         ClassDB::bind_method(D_METHOD("prize_coins"),&StudioCore::prize_coins);
         ClassDB::bind_method(D_METHOD("prize_stars"),&StudioCore::prize_stars);
         ClassDB::bind_method(D_METHOD("prize_xp"),&StudioCore::prize_xp);
+        ClassDB::bind_method(D_METHOD("story_end"),&StudioCore::story_end);
+        ClassDB::bind_method(D_METHOD("story_blocked"),&StudioCore::story_blocked);
+        ClassDB::bind_method(D_METHOD("choose_story","option"),&StudioCore::choose_story);
+        ClassDB::bind_method(D_METHOD("story_choice","k"),&StudioCore::story_choice);
+        ClassDB::bind_method(D_METHOD("sell","i"),&StudioCore::sell);
+        ClassDB::bind_method(D_METHOD("sell_value","item"),&StudioCore::sell_value);
+        ClassDB::bind_method(D_METHOD("season_two"),&StudioCore::season_two);
     }
 public:
     void reset(int64_t now){data=studio::Save::fresh(now);}
@@ -139,6 +146,13 @@ public:
     int prize_coins()const{return data.prizeCoins;}
     int prize_stars()const{return data.prizeStars;}
     int prize_xp()const{return data.prizeXp;}
+    int story_end()const{return studio::StoryEnd;}
+    bool story_blocked()const{return data.storyBlocked();}
+    bool choose_story(int option){return data.chooseStory(option);}
+    int story_choice(int k)const{return data.storyChoice(k);}
+    int sell(int i){return data.sell(i);}
+    int sell_value(int v)const{return studio::Save::sellValue(v);}
+    bool season_two()const{return data.seasonTwo();}
     Dictionary snapshot()const{
         Dictionary d;d["version"]=1;d["coins"]=data.coins;d["energy"]=data.energy;d["stars"]=data.stars;
         d["deliveries"]=data.deliveries;d["story"]=data.story;d["look"]=data.selectedLook;
@@ -147,7 +161,8 @@ public:
         d["room"]=data.room;d["missions"]=int(data.missions);
         d["order_0"]=data.rounds[0];d["order_1"]=data.rounds[1];d["order_2"]=data.rounds[2];
         d["xp"]=data.xp;d["trophies"]=data.trophies;d["contests"]=data.contests;
-        d["last_daily"]=data.lastDaily;d["streak"]=data.streak;return d;
+        d["last_daily"]=data.lastDaily;d["streak"]=data.streak;
+        d["story_choices"]=data.storyChoices;d["sold"]=data.sold;return d;
     }
     bool restore(Dictionary d,int64_t now){
         if(int64_t(d.get("version",0))!=1)return false;
@@ -168,6 +183,7 @@ public:
         }
         s.trophies=int(d.get("trophies",0));s.contests=int(d.get("contests",0));
         s.lastDaily=int(d.get("last_daily",-1));s.streak=int(d.get("streak",0));
+        s.storyChoices=int(d.get("story_choices",0));s.sold=int(d.get("sold",0));
         Variant v=d.get("cells",PackedInt32Array());if(v.get_type()!=Variant::PACKED_INT32_ARRAY)return false;
         PackedInt32Array a=v;if(a.size()!=studio::Count)return false;
         for(int i=0;i<studio::Count;i++)s.cells[i]=a[i];

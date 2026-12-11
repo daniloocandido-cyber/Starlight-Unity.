@@ -16,9 +16,12 @@ const OUTFT=["Jardim de seda","Noite esmeralda","Estrela rubi"]
 const OUTFIT_COLORS=[Color("#cf77a0"),Color("#398f89"),Color("#a93d61")]
 const CLIENTS=["Bianca","Helena","Produção"]
 const CLIENT_ART=["cartoon_bianca_head","cartoon_helena_head","cartoon_head"]
-const MISSION_NAMES=["Primeiros materiais","Mãos de estilista","Agenda cheia","Novo visual","Camarim dos sonhos","Uma nova chance"]
-const MISSION_DESC=["Crie materiais em qualquer gerador.","Combine peças de qualquer coleção.","Entregue pedidos de qualquer cliente.","Desbloqueie um vestido no camarim.","Melhore a decoração do ateliê.","Chegue ao final do primeiro ato."]
-const MISSION_REWARD=[30,40,70,55,65,80]
+const MISSION_NAMES=["Primeiros materiais","Mãos de estilista","Agenda cheia","Novo visual","Camarim dos sonhos","Uma nova chance",
+    "Passarela","Troféus Aurora","Ateliê lotado","Mãos de ouro","Estilista de elite","O festival"]
+const MISSION_DESC=["Crie materiais em qualquer gerador.","Combine peças de qualquer coleção.","Entregue pedidos de qualquer cliente.","Desbloqueie um vestido no camarim.","Melhore a decoração do ateliê.","Avance cinco cenas da história.",
+    "Participe de três desfiles.","Vença dois desfiles.","Entregue dez pedidos ao todo.","Faça quarenta combinações.","Chegue ao nível 5.","Termine o segundo arco da história."]
+const MISSION_REWARD=[30,40,70,55,65,80,60,90,80,70,100,120]
+const MISSION_ART=["generator","fabric","orders","dress","home","book","heels","crown","orders","fabric","star","book"]
 const ITEM_NAMES=["","Carretel","Tecido","Laço","Kit de costura","Perfume","Bolsa","Vestido","Batom","Pincel","Pó compacto","Esmalte","Salto de gala","Colar de cristal","Tiara de estrela"]
 const ICONS=["","spool","fabric","bow","kit","perfume","bag","dress","lipstick","brush","compact","polish","heels","necklace","crown"]
 const LOOK_NAMES=["Perfume Aurora","Anel de cristal","Bolsa Rubi"]
@@ -36,9 +39,28 @@ const DIALOGUE=[
     "Os convites chegaram. Nossa coleção será apresentada no salão principal!",
     "A imprensa quer saber como nasceu o Aurora. Posso contar a nossa história?",
     "Hoje não somos apenas figurantes. Este é o começo de uma carreira construída por nós.",
-    "Fim do primeiro arco. Continue atendendo clientes, completando missões e renovando o ateliê."
+    "Fim do primeiro arco. Semanas depois, um envelope dourado chega ao Ateliê Aurora.",
+    "O festival vai abrir com o Desfile Aurora. Eu também vou competir, Lia. Sem favoritismo.",
+    "E eu também! Quero provar que sei montar um visual sozinha. Prepare-se, amiga.",
+    "Duas rivais de peso... Como o Aurora vai se preparar para a passarela?",
+    "Peças prontas! Agora é com os jurados: vença uma rodada do Desfile.",
+    "Você venceu a rodada. Admito: o Aurora tem talento de sobra.",
+    "Mas olha o jornal: dizem que o vestido rubi do Aurora é cópia de uma grife famosa!",
+    "Isso não é verdade. Como vamos responder ao boato?",
+    "A imprensa quer ver o ritmo do ateliê. Seis pedidos entregues e o boato perde a força.",
+    "O trabalho falou por nós. Ninguém copia um ateliê de verdade.",
+    "Amiga, o festival chamou o Aurora para a grande final. E eu quero desfilar com você!",
+    "Então está decidido: na final, o Aurora veste nós duas. Não me decepcione, Lia.",
+    "Fim do segundo arco. A grande final se aproxima: continue desfilando e conquistando troféus."
 ]
-const SPEAKERS=["NARRAÇÃO","BIANCA","LIA","HELENA","HELENA","LIA","BIANCA","LIA","HELENA","HELENA","BIANCA","LIA","NARRAÇÃO"]
+const SPEAKERS=["NARRAÇÃO","BIANCA","LIA","HELENA","HELENA","LIA","BIANCA","LIA","HELENA","HELENA","BIANCA","LIA","NARRAÇÃO",
+    "HELENA","BIANCA","LIA","LIA","HELENA","BIANCA","LIA","HELENA","LIA","BIANCA","HELENA","NARRAÇÃO"]
+# 3.33: lines that follow Lia's answers, the two questions, and the acts of the story.
+const STORY_VARIANTS={16:["Ensaio feito! Agora é com os jurados: vença uma rodada do Desfile.","Peças novas prontas! Agora é com os jurados: vença uma rodada do Desfile."],
+    21:["Os croquis mostraram cada ponto nascendo aqui. Ninguém copia um ateliê de verdade.","As encomendas falaram por nós. Trabalho bem feito não se copia."]}
+const STORY_CHOICES={15:[["Ensaiar a passarela","+20 XP"],["Criar peças novas","+40 moedas"]],
+    19:[["Mostrar os croquis originais","+2 estrelas"],["Responder com trabalho","+15 energia"]]}
+const ACTS=[[0,"A ESTREIA"],[4,"OS BASTIDORES"],[8,"A PASSARELA"],[13,"O FESTIVAL"],[19,"A GRANDE FINAL"]]
 var core
 var canvas: Control
 var scene: Control
@@ -132,6 +154,8 @@ var sfx_cache={}
 var music_player: AudioStreamPlayer
 var music_name=""
 var music_on=true
+var sell_btn: Button
+var sell_armed=-1
 
 func _ready():
     qa="--qa-smoke" in OS.get_cmdline_user_args() or "--qa-capture" in OS.get_cmdline_user_args() or "--qa-portraits" in OS.get_cmdline_user_args()
@@ -556,7 +580,7 @@ func background(hero=false):
     if hero:
         var actor="lia"
         if page=="story":
-            var speaker=SPEAKERS[mini(12,core.story())]
+            var speaker=SPEAKERS[mini(SPEAKERS.size()-1,core.story())]
             if speaker=="BIANCA":actor="bianca"
             elif speaker=="HELENA":actor="helena"
         var r=Rect2(0,150,720,maxf(400,h-260))
@@ -678,9 +702,13 @@ func navigation():
             var dot=panel(dock,Rect2(108+i*138,7,23,23),Color("#d34c81"),Color("#fff5e5"),12)
             label(dot,str(ready_missions()),Rect2(0,0,23,23),14,CREAM,HORIZONTAL_ALIGNMENT_CENTER,true)
 
+func mission_first() -> int:
+    return 6 if core.season_two() else 0
+
 func ready_missions() -> int:
     var count=0
-    for i in range(6):
+    var first=mission_first()
+    for i in range(first,first+6):
         if not core.mission_claimed(i) and core.mission_progress(i)>=core.mission_target(i):count+=1
     return count
 
@@ -791,6 +819,10 @@ func merge_page():
     item_hint=label(info,"Combine dois itens iguais.",Rect2(info_h+4,0,680-2*info_h-60,info_h),19,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
     info_arrow=label(info,"→",Rect2(680-info_h-44,0,36,info_h),26,WINE,HORIZONTAL_ALIGNMENT_CENTER,true)
     info_next=pic(info,"fabric",Rect2(680-info_h-6,3,info_h-6,info_h-6))
+    # 3.33: a full board never traps you: the chosen item can be sold for coins.
+    sell_armed=-1
+    sell_btn=button(info,Rect2(680-info_h-44-166,4,158,info_h-8),"Vender","coin",sell_chosen,false)
+    sell_btn.visible=false
     button(scene,Rect2(20,btn_y,334,66),"Costura · 1","spool",func():generate(0),true)
     button(scene,Rect2(366,btn_y,334,66),"Beleza · 1","lipstick",func():generate(1),true)
     last_touch=elapsed
@@ -832,12 +864,19 @@ func update_board():
         cell_levels[i].get_parent().visible=v>0 and not hidden_cells.has(i)
         if v==-2:idle_generator=cell_icons[i]
     var picked=chosen>=0 and a[chosen]>0
+    if sell_armed!=chosen:sell_armed=-1
     if picked:
         var v=a[chosen]
         var tier=(v-1)%7+1
-        item_hint.text=ITEM_NAMES[v]+" • nível "+str(tier)+("  —  combine 2" if tier<7 else "  —  nível máximo")
+        item_hint.text=ITEM_NAMES[v]+" • nível "+str(tier)
     else:
         item_hint.text="Costura e beleza: combine e entregue pedidos."
+    if is_instance_valid(sell_btn):
+        sell_btn.visible=picked
+        if picked:
+            set_button_text(sell_btn,("Vender? +" if sell_armed==chosen else "Vender +")+str(core.sell_value(a[chosen])))
+            if sell_btn.get_meta("primary",false)!=(sell_armed==chosen):skin_button(sell_btn,sell_armed==chosen)
+        item_hint.size.x=(sell_btn.position.x-item_hint.position.x-6.0) if picked else 680.0-2*item_hint.position.x
     if is_instance_valid(info_icon):
         info_icon.visible=picked
         info_icon.texture=tex(item_art(a[chosen])) if picked else null
@@ -975,7 +1014,7 @@ func generate(family=0):
     var i=core.generate_beauty(now()) if family==1 else core.generate(now())
     last_touch=elapsed
     if i<0:
-        toast("Energia insuficiente." if i==-1 else "Tabuleiro cheio.")
+        toast("Energia insuficiente." if i==-1 else "Tabuleiro cheio: toque num item e venda para abrir espaço.")
         haptic(30,0.15)
         return
     chosen=i
@@ -1046,6 +1085,34 @@ func tap_cell(i: int):
     else:
         chosen=i if a[i]>0 else -1
         update_board()
+
+func set_button_text(b: Button,txt: String):
+    var last: Label=null
+    for child in b.get_children():
+        if child is Label:last=child
+    if last:last.text=txt
+
+# First tap asks, second tap sells: the item flies to the coin counter.
+func sell_chosen():
+    var a=core.cells()
+    if chosen<0 or chosen>=a.size() or a[chosen]<=0:return
+    if sell_armed!=chosen:
+        sell_armed=chosen
+        sound("tap")
+        update_board()
+        return
+    var i=chosen
+    var art=item_art(a[i])
+    var value=core.sell(i)
+    if value<=0:return
+    sell_armed=-1
+    chosen=-1
+    persist()
+    sound("reward")
+    haptic(18,0.4)
+    if not qa and i<cell_nodes.size():fly_icon(art,cell_center(i),Vector2(300,96),cell_nodes[i].size,0.45,80.0)
+    toast("Vendido por "+str(value)+" moedas.")
+    update_board()
 
 func _tap_move(from: int,to: int) -> bool:
     var art=item_art(core.cells()[from])
@@ -1154,15 +1221,16 @@ func missions_page():
     background()
     var title=label(scene,"Agenda do Aurora",Rect2(25,157,670,56),37,CHAMPAGNE,HORIZONTAL_ALIGNMENT_CENTER)
     title.add_theme_font_override("font",editorial)
-    label(scene,"Conclua objetivos e resgate recompensas",Rect2(25,212,670,30),20,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
+    var first=mission_first()
+    label(scene,"Temporada 2  •  novos objetivos" if first>0 else "Conclua objetivos e resgate recompensas",Rect2(25,212,670,30),20,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
     var card_h=minf(133,maxf(88,(h-378.0)/6.0))
-    for i in range(6):
+    for row in range(6):
+        var i=first+row
         var idx=i
-        var y=253+i*(card_h+7)
+        var y=253+row*(card_h+7)
         var p=panel(scene,Rect2(19,y,682,card_h),CREAM,Color("#dcb779"),18,true)
         panel(p,Rect2(2,13,5,maxf(20,card_h-26)),Color("#ae6e94") if i%2==0 else Color("#6ea99f"),Color.TRANSPARENT,2)
-        var art=["generator","fabric","orders","dress","home","book"][i]
-        pic(p,art,Rect2(9,7,76,76))
+        pic(p,MISSION_ART[i],Rect2(9,7,76,76))
         label(p,MISSION_NAMES[i],Rect2(89,5,435,31),23,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
         label(p,MISSION_DESC[i],Rect2(89,36,435,29),17,WINE)
         var target=core.mission_target(i)
@@ -1189,26 +1257,39 @@ func mission_action(i: int):
         sound("reward")
         toast("Missão concluída! Recompensas recebidas.")
         check_level(0.6)
+        if core.season_two() and i<6:toast("Temporada 2 liberada: novos objetivos na agenda!")
     else:
-        navigate("wardrobe" if i in [3,4] else ("story" if i==5 else "merge"))
+        var dest="merge"
+        if i in [3,4]:dest="wardrobe"
+        elif i in [5,11]:dest="story"
+        elif i in [6,7]:dest="contest"
+        navigate(dest)
 
 func story_page():
     background(true)
-    var beat=mini(12,core.story())
+    var beat=mini(SPEAKERS.size()-1,core.story())
     var speaker=SPEAKERS[beat]
     if is_instance_valid(active_hero_view) and speaker=="LIA":
         active_hero_view.call_deferred("play_action",LIA_LINES[beat%LIA_LINES.size()])
-    var chapter=1+mini(2,floori(float(beat)/4.0))
+    var act=0
+    for k in range(ACTS.size()):
+        if beat>=int(ACTS[k][0]):act=k
+    var act_start=int(ACTS[act][0])
+    var act_end=int(ACTS[act+1][0]) if act+1<ACTS.size() else SPEAKERS.size()
     var heading=panel(scene,Rect2(21,165,678,63),Color("#42273d"),GOLD,17,true)
-    label(heading,"ATO "+str(chapter)+"  •  "+["A ESTREIA","OS BASTIDORES","A PASSARELA"][chapter-1],Rect2(5,0,668,36),23,GOLD,HORIZONTAL_ALIGNMENT_CENTER,true)
-    for j in range(12):
-        panel(heading,Rect2(24+j*53,46,43,6),GOLD if j<beat else Color("#77536c"),Color.TRANSPARENT,3)
+    label(heading,"ATO "+str(act+1)+"  •  "+String(ACTS[act][1]),Rect2(5,0,668,36),23,GOLD,HORIZONTAL_ALIGNMENT_CENTER,true)
+    var dots=act_end-act_start
+    var dw=minf(80.0,(630.0-(dots-1)*10.0)/dots)
+    var dx=24.0+(630.0-(dw*dots+10.0*(dots-1)))/2.0
+    for j in range(dots):
+        panel(heading,Rect2(dx+j*(dw+10.0),46,dw,6),GOLD if act_start+j<beat else (CHAMPAGNE if act_start+j==beat else Color("#77536c")),Color.TRANSPARENT,3)
     var p=panel(scene,Rect2(19,h-421,682,293),CREAM,GOLD,23,true)
     var chip_color=SPEAKER_COLORS.get(speaker,WINE)
     var chip_w=46.0+float(speaker.length())*15.0
     var chip=panel(p,Rect2(22,-19,chip_w,40),chip_color,Color(1,1,1,0.85),20,true)
     label(chip,speaker,Rect2(0,0,chip_w,40),19,Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER,true)
-    story_text=label(p,DIALOGUE[beat],Rect2(22,34,638,163),25,INK)
+    var line=story_line(beat)
+    story_text=label(p,line,Rect2(22,34,638,163),25,INK)
     story_text.clip_text=false
     story_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     story_text.vertical_alignment=VERTICAL_ALIGNMENT_TOP
@@ -1216,10 +1297,43 @@ func story_page():
         # The line is written out like a typewriter; a tap shows it all at once.
         story_text.visible_ratio=0.0
         typing_tween=story_text.create_tween()
-        typing_tween.tween_property(story_text,"visible_ratio",1.0,clampf(float(DIALOGUE[beat].length())*0.022,0.5,2.6))
-    var blocked=(beat==4 and core.deliveries()<1) or (beat==8 and core.deliveries()<3)
-    var action="Concluir pedido" if blocked else ("Voltar ao ateliê" if beat>=12 else "Continuar")
-    button(p,Rect2(20,207,642,68),action,"book",advance_story,true)
+        typing_tween.tween_property(story_text,"visible_ratio",1.0,clampf(float(line.length())*0.022,0.5,2.6))
+    if STORY_CHOICES.has(beat) and beat==core.story():
+        # Lia's answer: two cards, each with what it brings.
+        for k in range(2):
+            var opt=k
+            var c=panel(p,Rect2(20+k*326,203,316,78),Color("#ffcd3c") if k==0 else Color("#ff5fa2"),Color("#fff3b0") if k==0 else Color("#ffc2dd"),18,true)
+            var fg=INK if k==0 else Color.WHITE
+            wrap_label(c,String(STORY_CHOICES[beat][k][0]),Rect2(12,4,292,44),19,fg,true).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+            label(c,String(STORY_CHOICES[beat][k][1]),Rect2(0,48,316,26),16,fg,HORIZONTAL_ALIGNMENT_CENTER,true)
+            tap_area(c,func():choose_story(opt))
+        return
+    var blocked=core.story_blocked() and beat==core.story()
+    var action="Continuar"
+    if blocked:
+        if beat==16:action="Vencer um desfile"
+        elif beat==20:action="Entregar pedidos ("+str(mini(core.deliveries(),6))+"/6)"
+        else:action="Concluir pedido"
+    elif beat>=core.story_end():action="Voltar ao ateliê"
+    button(p,Rect2(20,207,642,68),action,"crown" if blocked and beat==16 else "book",advance_story,true)
+
+func story_line(beat: int) -> String:
+    if STORY_VARIANTS.has(beat):
+        var c=core.story_choice(0 if beat==16 else 1)
+        if c>=0:return String(STORY_VARIANTS[beat][c])
+    return DIALOGUE[mini(beat,DIALOGUE.size()-1)]
+
+func choose_story(option: int):
+    if finish_typing():return
+    var beat=core.story()
+    if not STORY_CHOICES.has(beat):return
+    var prize=String(STORY_CHOICES[beat][option][1])
+    if core.choose_story(option):
+        persist()
+        sound("reward")
+        draw_page(false)
+        toast("Escolha feita: "+prize)
+        check_level(0.5)
 
 func finish_typing() -> bool:
     if typing_tween is Tween and typing_tween.is_valid() and typing_tween.is_running():
@@ -1230,8 +1344,12 @@ func finish_typing() -> bool:
 
 func advance_story():
     if finish_typing():return
-    if core.story()>=12:
+    var beat=core.story()
+    if beat>=core.story_end():
         navigate("home")
+        return
+    if core.story_blocked():
+        navigate("contest" if beat==16 else "merge")
         return
     if core.advance_story():
         persist()
@@ -2232,6 +2350,23 @@ func run_qa():
     for m in ["atelier","runway"]:
         assert(load("res://audio/music_"+m+".ogg") is AudioStreamOggVorbis)
     print("STARLIGHT_PROGRESSION_PASS level=",prog.level()," xp=",prog.xp()," place=",place)
+    # 3.33: act 2 choices and gates, season 2 missions, selling.
+    var sc=StudioCore.new()
+    sc.reset(1000)
+    var sd=sc.snapshot()
+    sd["story"]=15
+    assert(sc.restore(sd,1000) and not sc.advance_story() and sc.choose_story(1) and sc.story()==16 and sc.story_choice(0)==1)
+    assert(sc.story_blocked() and sc.story_end()==24)
+    assert(not sc.season_two() and not sc.claim_mission(6))
+    var cells=sc.cells()
+    var sold=-1
+    for i in range(cells.size()):
+        if cells[i]>0:
+            sold=sc.sell(i)
+            assert(sold==sc.sell_value(cells[i]) and sc.cells()[i]==0)
+            break
+    assert(sold>0)
+    print("STARLIGHT_SEASON2_PASS sold=",sold)
     var first_stage=null
     for p in ["home","merge","wardrobe","looks","missions","story","contest"]:
         page=p
@@ -2283,6 +2418,29 @@ func run_qa():
             await RenderingServer.frame_post_draw
             assert(get_viewport().get_texture().get_image().save_png("user://story_"+expected_actor+".png")==OK)
     print("STARLIGHT_CARTOON_CAST_PASS")
+    # 3.33: Lia's question in act 2, the second season of missions and the sell button.
+    var s2=core.snapshot()
+    s2["story"]=15
+    s2["missions"]=63
+    assert(core.restore(s2,now()))
+    for p in ["story","missions","merge"]:
+        page=p
+        draw_page(false)
+        await get_tree().process_frame
+        if p=="merge":
+            var a=core.cells()
+            for i in range(a.size()):
+                if a[i]>0:
+                    chosen=i
+                    break
+            update_board()
+            assert(is_instance_valid(sell_btn) and sell_btn.visible)
+        if capture:
+            await get_tree().create_timer(0.42).timeout
+            await RenderingServer.frame_post_draw
+            assert(get_viewport().get_texture().get_image().save_png("user://act2_"+p+".png")==OK)
+    chosen=-1
+    print("STARLIGHT_ACT2_PAGES")
     # Verify wardrobe variants on the official cartoon heroine.
     if capture:
         core.choose_outfit(1)
